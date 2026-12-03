@@ -1,0 +1,77 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import SlugGenerator from './SlugGenerator';
+
+vi.mock('@/utils/utils', () => ({
+  copyToClipboard: vi.fn(),
+  generateSlug: (text: string, separator: string) =>
+    text.trim().replace(/[^a-zA-Z0-9]+/g, separator),
+}));
+
+vi.mock('react-toastify/unstyled', () => ({
+  toast: vi.fn(),
+}));
+
+describe('SlugGenerator', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('generates and saves a slug when valid text is entered', () => {
+    render(<SlugGenerator />);
+
+    const input = screen.getByPlaceholderText(
+      'JIRA-000000 [Bug] A bug was found in the application',
+    );
+    fireEvent.change(input, { target: { value: 'Hello World' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Hello-World/i }));
+
+    expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
+      'Hello-World',
+    ]);
+    expect(screen.getByText('Last used slugs')).toBeInTheDocument();
+  });
+
+  it('disables generation for whitespace-only input', () => {
+    render(<SlugGenerator />);
+
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'JIRA-000000 [Bug] A bug was found in the application',
+      ),
+      { target: { value: '   ' } },
+    );
+    const generateButton = screen
+      .getAllByRole('button')
+      .find(button => button.classList.contains('gradient1'));
+    expect(generateButton).toBeDisabled();
+  });
+
+  it('uses the selected separator', () => {
+    render(<SlugGenerator />);
+
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'JIRA-000000 [Bug] A bug was found in the application',
+      ),
+      { target: { value: 'Hello World' } },
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /Use _ as separator/i }));
+
+    expect(
+      screen.getByRole('button', { name: /Hello_World/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('clears the saved slug history after confirmation', () => {
+    localStorage.setItem('lastSlugs', JSON.stringify(['Old-Slug']));
+    render(<SlugGenerator />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear history/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, delete all/i }));
+
+    expect(localStorage.getItem('lastSlugs')).toBe('[]');
+    expect(screen.queryByText('Last used slugs')).not.toBeInTheDocument();
+  });
+});
