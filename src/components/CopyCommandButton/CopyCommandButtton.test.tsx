@@ -16,6 +16,34 @@ describe('CopyCommandButton', () => {
     expect(getByText('Copy the command to install')).toBeInTheDocument();
   });
 
+  it.each([
+    '/home/ana/Documentos',
+    'C:\\Users\\Ana\\Documents',
+    '\\\\server\\share\\folder',
+  ])('shows a folder icon for the path %s', label => {
+    const { getByRole } = render(
+      <CopyCommandButton label={label} type="command" />,
+    );
+
+    expect(getByRole('img', { name: 'Pasta' })).toBeInTheDocument();
+  });
+
+  it('shows an email icon for email-like labels', () => {
+    const { getByRole } = render(
+      <CopyCommandButton label="ana.silva+work@example.com" type="command" />,
+    );
+
+    expect(getByRole('img', { name: 'E-mail' })).toBeInTheDocument();
+  });
+
+  it('keeps the forward arrow for labels that do not look like paths', () => {
+    const { getByRole } = render(
+      <CopyCommandButton label="npm install" type="command" />,
+    );
+
+    expect(getByRole('img', { name: 'Avançar' })).toBeInTheDocument();
+  });
+
   it('renders link button correctly', () => {
     // Render the component with type 'link'
     const { getByText } = render(

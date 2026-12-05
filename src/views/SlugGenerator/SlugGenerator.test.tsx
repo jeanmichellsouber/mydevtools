@@ -74,4 +74,23 @@ describe('SlugGenerator', () => {
     expect(localStorage.getItem('lastSlugs')).toBe('[]');
     expect(screen.queryByText('Last used slugs')).not.toBeInTheDocument();
   });
+
+  it('deletes only the selected slug after confirmation', () => {
+    localStorage.setItem(
+      'lastSlugs',
+      JSON.stringify(['First-Slug', 'Second-Slug']),
+    );
+    render(<SlugGenerator />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete First-Slug' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Yes, delete it/i }));
+
+    expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
+      'Second-Slug',
+    ]);
+    expect(screen.queryByText('First-Slug')).not.toBeInTheDocument();
+    expect(screen.getByText('Second-Slug')).toBeInTheDocument();
+  });
 });

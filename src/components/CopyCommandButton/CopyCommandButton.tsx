@@ -5,11 +5,18 @@ import {
 } from './CopyCommandButton.styles';
 import type { CopyCommandButtonProps } from './CopyCommandButton.types';
 import { toast } from 'react-toastify/unstyled';
-import { copyToClipboard } from '@/utils/utils';
+import { copyToClipboard, getCommandIconType } from '@/utils/utils';
 import { GoLinkExternal } from 'react-icons/go';
 import { PiLinkSimple } from 'react-icons/pi';
 import { IoIosArrowForward } from 'react-icons/io';
+import { FaAt, FaFolder } from 'react-icons/fa';
 import { useThemeStore } from '@/stores/theme.store';
+
+const commandIcons = {
+  email: { Icon: FaAt, label: 'E-mail' },
+  folder: { Icon: FaFolder, label: 'Pasta' },
+  arrow: { Icon: IoIosArrowForward, label: 'Avançar' },
+};
 
 export const CopyCommandButton = ({
   label,
@@ -17,6 +24,9 @@ export const CopyCommandButton = ({
   hint,
 }: CopyCommandButtonProps) => {
   const theme = useThemeStore(state => state.theme);
+  const { Icon: CommandIcon, label: iconLabel } =
+    commandIcons[getCommandIconType(label)];
+
   return type === 'command' ? (
     <StyledCopyCommandButton
       theme={theme}
@@ -27,7 +37,9 @@ export const CopyCommandButton = ({
       }}
     >
       <div style={{ width: 'calc(100% - 20px)' }}>
-        <div className="icon">{<IoIosArrowForward />}</div>
+        <div className="icon" role="img" aria-label={iconLabel}>
+          <CommandIcon />
+        </div>
         <span>
           <small className="hint">{hint}</small>
           <span>{label}</span>

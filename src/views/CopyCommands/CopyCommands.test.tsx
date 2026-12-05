@@ -15,6 +15,7 @@ vi.mock('react-sortablejs', () => ({
 }));
 
 vi.mock('@/utils/utils', () => ({
+  getCommandIconType: () => 'arrow',
   generateSlug: (text: string) =>
     text
       .trim()
