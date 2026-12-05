@@ -4,6 +4,7 @@ import CopyCommands from './views/CopyCommands/CopyCommands';
 // import Flexplanation from './views/Flexplanation/Flexplanation';
 import NotFound from './views/NotFound/NotFound';
 import SlugGenerator from './views/SlugGenerator/SlugGenerator';
+import Diff from './views/Diff/Diff';
 import CustomTooltip from './components/CustomTooltip/CustomTooltip';
 import 'react-toastify/dist/ReactToastify.css';
 import { ToastContainer } from 'react-toastify/unstyled';
@@ -12,6 +13,7 @@ import { GoSmiley } from 'react-icons/go';
 import { Main } from './components/Main';
 import { HiOutlineCommandLine } from 'react-icons/hi2';
 import { AiOutlineDash } from 'react-icons/ai';
+import { VscDiff } from 'react-icons/vsc';
 import { useThemeStore } from './stores/theme.store';
 // import { CgDisplayFlex } from 'react-icons/cg';
 
@@ -35,11 +37,11 @@ const App = () => {
                   <AiOutlineDash /> Slug Generator
                 </NavLink>
               </li>
-              {/* <li>
-                <NavLink to="/flexplanation">
-                  <CgDisplayFlex /> Flexplanation
+              <li>
+                <NavLink to="/diff">
+                  <VscDiff /> Diff
                 </NavLink>
-              </li> */}
+              </li>
             </ul>
           </nav>
           <div>
@@ -76,6 +78,7 @@ const App = () => {
             <Routes>
               <Route path="/" element={<CopyCommands />} />
               <Route path="/slug-generator" element={<SlugGenerator />} />
+              <Route path="/diff" element={<Diff />} />
               {/* <Route path="/flexplanation" element={<Flexplanation />} /> */}
               <Route path="*" element={<NotFound />} />
             </Routes>
