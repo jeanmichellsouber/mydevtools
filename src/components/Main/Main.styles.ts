@@ -14,10 +14,13 @@ export const StyledMain = styled.main`
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    flex-shrink: 0;
+    gap: 30px;
+    overflow-y: auto;
   }
 
   nav {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: bold;
     ul {
       padding: 0;
@@ -64,6 +67,24 @@ export const StyledMain = styled.main`
     .contentWrapper {
       min-height: calc(100vh - ${headerHeight - 1}px);
       padding: 45px 50px;
+    }
+  }
+
+  @media (max-width: 700px) {
+    flex-direction: column;
+
+    aside {
+      width: 100%;
+      max-height: 220px;
+      padding: 16px;
+    }
+
+    .mainContent {
+      width: 100%;
+
+      .contentWrapper {
+        padding: 24px 16px;
+      }
     }
   }
 `;
