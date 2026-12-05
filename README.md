@@ -1,4 +1,23 @@
-# React + TypeScript + Vite
+# MyDevTools
+
+The application runs entirely in the browser. Alongside Copy Commands, Slug
+Generator and Diff, it includes:
+
+- JSON validation, formatting and compacting, preserving numeric values.
+- Base64 (UTF-8), URL component and HTML entity encoding/decoding.
+- A JavaScript regex tester with match and capture-group highlighting. Regex
+  execution is limited to two seconds and the first 1,000 matches, and requires
+  browser support for the `d` (indices) flag.
+- Unix seconds and ISO 8601 date conversion with IANA time-zone display.
+- Version 4 UUID generation, up to 100 per request.
+- SHA-256, SHA-384 and SHA-512 generation and optional hash verification.
+- HEX, RGB and HSL color conversion, plus contrast against black and white.
+- Text capitalization, line sorting and duplicate-line removal.
+
+UUID generation, hashing and clipboard access require a secure context, such as
+HTTPS or localhost, and a compatible browser.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

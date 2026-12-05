@@ -1,0 +1,277 @@
+/// <reference types="node" />
+
+import { webcrypto } from 'node:crypto';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import JsonTool from './JsonTool';
+import EncodingTool from './EncodingTool';
+import RegexTool from './RegexTool';
+import TimestampTool from './TimestampTool';
+import UuidTool from './UuidTool';
+import HashTool from './HashTool';
+import ColorTool from './ColorTool';
+import TextTool from './TextTool';
+import { runRegex } from './regexUtils';
+import type { RegexRequest, RegexResponse } from './regexUtils';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('developer tools', () => {
+  it('formats and compacts JSON and reports invalid input', () => {
+    render(<JsonTool />);
+    const input = screen.getByLabelText('JSON input');
+    fireEvent.change(input, { target: { value: '{"a":1}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Format JSON' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('{\n  "a": 1\n}');
+    fireEvent.click(screen.getByRole('button', { name: 'Compact JSON' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('{"a":1}');
+    fireEvent.change(input, {
+      target: { value: '{"large":9007199254740993,"nested":[{},{"x":"a,b"}]}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Compact JSON' }));
+    expect(screen.getByLabelText('Result')).toHaveValue(
+      '{"large":9007199254740993,"nested":[{},{"x":"a,b"}]}',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Format JSON' }));
+    expect(screen.getByLabelText('Result')).toHaveValue(
+      '{\n  "large": 9007199254740993,\n  "nested": [\n    {},\n    {\n      "x": "a,b"\n    }\n  ]\n}',
+    );
+    fireEvent.change(input, { target: { value: '{' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Format JSON' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid JSON');
+    expect(screen.queryByLabelText('Result')).not.toBeInTheDocument();
+  });
+
+  it('handles Unicode Base64, URL components, HTML entities and invalid input', () => {
+    render(<EncodingTool />);
+    const input = screen.getByLabelText('Input text');
+    const encoding = screen.getByLabelText('Encoding');
+    fireEvent.change(input, { target: { value: 'Olá 🌍' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Encode' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('T2zDoSDwn4yN');
+    fireEvent.change(input, { target: { value: 'T2zDoSDwn4yN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Decode' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('Olá 🌍');
+    fireEvent.change(input, { target: { value: '%%%' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Decode' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.change(encoding, { target: { value: 'url' } });
+    fireEvent.change(input, { target: { value: 'a b&c' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Encode' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('a%20b%26c');
+    fireEvent.change(encoding, { target: { value: 'html' } });
+    fireEvent.change(input, { target: { value: '&lt;tag&gt; &amp; text' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Decode' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('<tag> & text');
+  });
+
+  it('tests regex matches and displays capture groups', async () => {
+    class MockWorker {
+      onmessage: ((event: MessageEvent<RegexResponse>) => void) | null = null;
+      onerror: (() => void) | null = null;
+      postMessage(request: RegexRequest) {
+        queueMicrotask(() =>
+          this.onmessage?.(
+            new MessageEvent('message', { data: runRegex(request) }),
+          ),
+        );
+      }
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', MockWorker);
+    render(<RegexTool />);
+    fireEvent.change(screen.getByLabelText('Pattern'), {
+      target: { value: '(?<word>\\w+)' },
+    });
+    fireEvent.change(screen.getByLabelText('Test text'), {
+      target: { value: 'one two' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test expression' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('2 match(es)');
+    expect(
+      screen.getByText('Named groups: {"word":"one"}'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTitle('Capture group 1')[0]).toHaveTextContent('one');
+    fireEvent.change(screen.getByLabelText('Pattern'), {
+      target: { value: '(?=(?<word>\\w+))' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test expression' }));
+    expect(await screen.findAllByTitle('Capture group 1')).not.toHaveLength(0);
+    expect(screen.getAllByTitle('Empty match')).not.toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Pattern'), {
+      target: { value: '[' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test expression' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('limits regex matches and handles empty matches without looping', () => {
+    const result = runRegex({
+      pattern: '(?=a)',
+      flags: 'g',
+      text: 'a'.repeat(1001),
+    });
+    expect(result).toHaveProperty('truncated', true);
+    if ('matches' in result) {
+      expect(result.matches).toHaveLength(1000);
+      expect(result.matches[0]).toMatchObject({ index: 0, text: '' });
+    }
+  });
+
+  it('stops regex execution when the time limit is reached', () => {
+    vi.useFakeTimers();
+    const terminate = vi.fn();
+    class StuckWorker {
+      onmessage = null;
+      onerror = null;
+      postMessage() {}
+      terminate = terminate;
+    }
+    vi.stubGlobal('Worker', StuckWorker);
+    render(<RegexTool />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test expression' }));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(screen.getByRole('alert')).toHaveTextContent('took too long');
+    expect(
+      screen.getByRole('button', { name: 'Test expression' }),
+    ).toBeEnabled();
+  });
+
+  it('converts seconds and offset dates and rejects invalid dates or zones', () => {
+    render(<TimestampTool />);
+    fireEvent.change(screen.getByLabelText('Unix seconds'), {
+      target: { value: '1.001' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert timestamp' }));
+    expect(
+      (screen.getByLabelText('Result') as HTMLTextAreaElement).value,
+    ).toContain('1970-01-01T00:00:01.001Z');
+    fireEvent.change(screen.getByLabelText('ISO date with offset'), {
+      target: { value: '2024-01-01T12:00:00+02:00' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert date' }));
+    expect(
+      (screen.getByLabelText('Result') as HTMLTextAreaElement).value,
+    ).toContain('2024-01-01T10:00:00.000Z');
+    fireEvent.change(screen.getByLabelText('ISO date with offset'), {
+      target: { value: '2024-02-31T12:00:00Z' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert date' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('invalid');
+    fireEvent.change(screen.getByLabelText('Display time zone (IANA)'), {
+      target: { value: 'invalid-zone' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert timestamp' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('generates the requested number of UUIDs and validates the limit', () => {
+    vi.stubGlobal('crypto', webcrypto);
+    render(<UuidTool />);
+    const quantity = screen.getByLabelText('Quantity (1–100)');
+    fireEvent.change(quantity, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate UUIDs' }));
+    const values = (
+      screen.getByLabelText('Result') as HTMLTextAreaElement
+    ).value.split('\n');
+    expect(values).toHaveLength(2);
+    expect(values[0]).toMatch(
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+    );
+    expect(values[0]).not.toBe(values[1]);
+    fireEvent.change(quantity, { target: { value: '101' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate UUIDs' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('between 1 and 100');
+  });
+
+  it('calculates and verifies SHA-256 hashes', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    render(<HashTool />);
+    const expected =
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    fireEvent.change(screen.getByLabelText('Input text'), {
+      target: { value: 'abc' },
+    });
+    fireEvent.change(screen.getByLabelText('Expected hash (optional)'), {
+      target: { value: expected.toUpperCase() },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate hash' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Result')).toHaveValue(expected),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Hashes match.');
+    fireEvent.change(screen.getByLabelText('Expected hash (optional)'), {
+      target: { value: '0'.repeat(64) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate hash' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Hashes do not match.',
+    );
+    fireEvent.change(screen.getByLabelText('Expected hash (optional)'), {
+      target: { value: 'bad' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate hash' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('64 hexadecimal');
+  });
+
+  it('converts color formats and calculates contrast', () => {
+    render(<ColorTool />);
+    const input = screen.getByLabelText('Color');
+    fireEvent.change(input, { target: { value: 'hsl(0, 100%, 50%)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert color' }));
+    expect(
+      (screen.getByLabelText('Result') as HTMLTextAreaElement).value,
+    ).toContain('HEX: #FF0000');
+    expect(
+      (screen.getByLabelText('Result') as HTMLTextAreaElement).value,
+    ).toContain('Contrast with black: 5.25:1');
+    fireEvent.change(input, { target: { value: '#abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert color' }));
+    expect(
+      (screen.getByLabelText('Result') as HTMLTextAreaElement).value,
+    ).toContain('RGB: rgb(170, 187, 204)');
+    fireEvent.change(input, { target: { value: 'rgb(256, 0, 0)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert color' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('formats text and removes duplicate lines', () => {
+    render(<TextTool />);
+    fireEvent.change(screen.getByLabelText('Input text'), {
+      target: { value: 'beta\nalpha\nbeta' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove duplicate lines' }),
+    );
+    expect(screen.getByLabelText('Result')).toHaveValue('beta\nalpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort lines' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('alpha\nbeta\nbeta');
+    fireEvent.click(screen.getByRole('button', { name: 'UPPERCASE' }));
+    expect(screen.getByLabelText('Result')).toHaveValue('BETA\nALPHA\nBETA');
+  });
+
+  it('reports clipboard failures instead of claiming success', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('Denied')) },
+    });
+    render(<TextTool />);
+    fireEvent.change(screen.getByLabelText('Input text'), {
+      target: { value: 'hello' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'UPPERCASE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy result' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Could not copy',
+    );
+  });
+});
