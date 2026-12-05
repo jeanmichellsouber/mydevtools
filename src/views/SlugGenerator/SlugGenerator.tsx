@@ -17,6 +17,10 @@ const SlugGenerator = () => {
     return savedSlugs ? JSON.parse(savedSlugs) : [];
   });
   const [removeSlugs_Dialog, setRemoveSlugs_Dialog] = useState(false);
+  const [slugToDelete, setSlugToDelete] = useState<{
+    slug: string;
+    index: number;
+  } | null>(null);
 
   const invalidInput =
     !inputText || (inputText.trim().length === 0 && inputText.length > 0);
@@ -123,24 +127,40 @@ const SlugGenerator = () => {
           <BlankWrapper style={{ minHeight: 'auto' }}>
             <ul style={{ listStyle: 'none', padding: 0 }}>
               {listOfSlugs.map((slug, index) => (
-                <li key={index} style={{ marginBottom: '10px' }}>
-                  <CustomTooltip content="Click to copy to your clipboard area">
+                <li key={`${slug}-${index}`} style={{ marginBottom: '10px' }}>
+                  <Flex gap="2">
+                    <CustomTooltip content="Click to copy to your clipboard area">
+                      <Button
+                        size="3"
+                        variant="outline"
+                        color="gray"
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          minHeight: '45px',
+                        }}
+                        onClick={() => {
+                          copyToClipboard(slug);
+                          toast('Copied to clipboard!', {
+                            type: 'success',
+                          });
+                        }}
+                      >
+                        {slug} <BsCopy />
+                      </Button>
+                    </CustomTooltip>
                     <Button
                       size="3"
                       variant="outline"
-                      color="gray"
-                      style={{
-                        width: '100%',
-                        minHeight: '45px',
-                      }}
-                      onClick={() => {
-                        copyToClipboard(slug);
-                        toast('Copied to clipboard!', { type: 'success' });
-                      }}
+                      color="red"
+                      aria-label={`Delete ${slug}`}
+                      title={`Delete ${slug}`}
+                      style={{ minHeight: '45px' }}
+                      onClick={() => setSlugToDelete({ slug, index })}
                     >
-                      {slug} <BsCopy />
+                      <BsTrash />
                     </Button>
-                  </CustomTooltip>
+                  </Flex>
                 </li>
               ))}
             </ul>
@@ -189,6 +209,45 @@ const SlugGenerator = () => {
             onClick={() => {
               setRemoveSlugs_Dialog(false);
             }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog open={slugToDelete !== null}>
+        <h3 className="gradientFont1">Delete "{slugToDelete?.slug}"</h3>
+        <p>
+          Are you sure you want to delete this slug? This action cannot be
+          undone.
+        </p>
+        <hr />
+        <div className="d-flex1" style={{ justifyContent: 'flex-end' }}>
+          <Button
+            size="2"
+            variant="solid"
+            color="red"
+            onClick={() => {
+              if (!slugToDelete) {
+                return;
+              }
+
+              const updatedSlugs = listOfSlugs.filter(
+                (_, index) => index !== slugToDelete.index,
+              );
+              setListOfSlugs(updatedSlugs);
+              saveListOfSlugToLocalStorage(updatedSlugs);
+              setSlugToDelete(null);
+              toast('Slug deleted successfully!', { type: 'success' });
+            }}
+          >
+            <RiDeleteBin7Line /> Yes, delete it
+          </Button>
+          <Button
+            size="2"
+            variant="outline"
+            color="gray"
+            onClick={() => setSlugToDelete(null)}
           >
             Cancel
           </Button>
