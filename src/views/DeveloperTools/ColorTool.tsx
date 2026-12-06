@@ -38,7 +38,7 @@ const ColorTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-full">
         <Button onClick={convert}>Convert color</Button>
       </div>
       {error && (

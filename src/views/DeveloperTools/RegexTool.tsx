@@ -195,7 +195,7 @@ const RegexTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-full">
         <Button onClick={run} disabled={running}>
           {running ? 'Testing…' : 'Test expression'}
         </Button>

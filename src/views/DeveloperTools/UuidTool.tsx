@@ -47,7 +47,7 @@ const UuidTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-full">
         <Button onClick={generate}>Generate UUIDs</Button>
       </div>
       {error && (

@@ -8,4 +8,5 @@ export interface ToolLayoutProps {
 
 export interface ToolOutputProps {
   value: string;
+  syntaxHighlight?: boolean;
 }

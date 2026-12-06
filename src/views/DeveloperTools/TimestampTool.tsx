@@ -122,7 +122,7 @@ const TimestampTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-half">
         <Button onClick={() => convert('timestamp')}>Convert timestamp</Button>
         <Button variant="outline" onClick={() => convert('date')}>
           Convert date
