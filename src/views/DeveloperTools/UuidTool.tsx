@@ -35,6 +35,7 @@ const UuidTool = () => {
       <div>
         <label htmlFor="uuid-count">Quantity (1–100)</label>
         <TextField.Root
+          className="tool-text-input"
           id="uuid-count"
           type="number"
           min="1"

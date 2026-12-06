@@ -2,12 +2,21 @@ import { useState } from 'react';
 import { Button, TextField } from '@radix-ui/themes';
 import { ToolLayout, ToolOutput } from './ToolLayout';
 
+const isoDatePattern =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+
 const TimestampTool = () => {
   const [timestamp, setTimestamp] = useState('');
   const [dateText, setDateText] = useState('');
   const [timeZone, setTimeZone] = useState('UTC');
+  const [timeZones] = useState(() =>
+    typeof Intl.supportedValuesOf === 'function'
+      ? Intl.supportedValuesOf('timeZone')
+      : null,
+  );
   const [output, setOutput] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const canSelectDate = dateText === '' || isoDatePattern.test(dateText);
 
   const reset = () => {
     setOutput(null);
@@ -22,12 +31,7 @@ const TimestampTool = () => {
       ) {
         throw new Error('Enter Unix seconds with up to three decimal places.');
       }
-      if (
-        source === 'date' &&
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(
-          dateText,
-        )
-      ) {
+      if (source === 'date' && !isoDatePattern.test(dateText)) {
         throw new Error('Enter an ISO 8601 date with Z or a numeric offset.');
       }
       if (source === 'date') {
@@ -89,6 +93,7 @@ const TimestampTool = () => {
       <div>
         <label htmlFor="timestamp-seconds">Unix seconds</label>
         <TextField.Root
+          className="tool-text-input"
           id="timestamp-seconds"
           value={timestamp}
           placeholder="1700000000"
@@ -100,27 +105,89 @@ const TimestampTool = () => {
       </div>
       <div>
         <label htmlFor="timestamp-date">ISO date with offset</label>
-        <TextField.Root
-          id="timestamp-date"
-          value={dateText}
-          placeholder="2024-01-01T12:00:00Z"
-          onChange={event => {
-            setDateText(event.target.value);
-            reset();
-          }}
-        />
+        <div className="timestamp-date-fields">
+          <TextField.Root
+            className="tool-text-input timestamp-iso-field"
+            id="timestamp-date"
+            value={dateText}
+            placeholder="2024-01-01T12:00:00Z"
+            onChange={event => {
+              setDateText(event.target.value);
+              reset();
+            }}
+          />
+          <TextField.Root
+            className="tool-text-input timestamp-calendar-field"
+            type="date"
+            aria-label="Calendar date"
+            aria-describedby={canSelectDate ? undefined : 'calendar-date-hint'}
+            min="0001-01-01"
+            max="9999-12-31"
+            disabled={!canSelectDate}
+            value={canSelectDate ? dateText.slice(0, 10) : ''}
+            onChange={event => {
+              const date = event.target.value;
+              if (
+                date &&
+                (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '0001-01-01')
+              ) {
+                setOutput(null);
+                setError('Select a date between 0001-01-01 and 9999-12-31.');
+                return;
+              }
+              setDateText(
+                date
+                  ? `${date}${dateText ? dateText.slice(10) : 'T00:00:00Z'}`
+                  : '',
+              );
+              reset();
+            }}
+          />
+        </div>
+        {!canSelectDate && (
+          <small id="calendar-date-hint">
+            Enter a complete ISO date with offset or clear the field to use the
+            calendar.
+          </small>
+        )}
       </div>
       <div>
         <label htmlFor="timestamp-zone">Display time zone (IANA)</label>
-        <TextField.Root
-          id="timestamp-zone"
-          value={timeZone}
-          placeholder="UTC or America/Sao_Paulo"
-          onChange={event => {
-            setTimeZone(event.target.value);
-            reset();
-          }}
-        />
+        {timeZones ? (
+          <select
+            id="timestamp-zone"
+            value={timeZone}
+            onChange={event => {
+              setTimeZone(event.target.value);
+              reset();
+            }}
+          >
+            <option value="UTC">UTC</option>
+            {timeZones
+              .filter(zone => zone !== 'UTC')
+              .map(zone => (
+                <option key={zone} value={zone}>
+                  {zone}
+                </option>
+              ))}
+          </select>
+        ) : (
+          <>
+            <TextField.Root
+              className="tool-text-input"
+              id="timestamp-zone"
+              value={timeZone}
+              onChange={event => {
+                setTimeZone(event.target.value);
+                reset();
+              }}
+            />
+            <small role="status">
+              Your browser cannot list time zones. Enter an IANA time zone
+              manually.
+            </small>
+          </>
+        )}
       </div>
       <div className="tool-actions tool-actions-half">
         <Button onClick={() => convert('timestamp')}>Convert timestamp</Button>

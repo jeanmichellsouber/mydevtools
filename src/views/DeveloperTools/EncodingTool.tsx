@@ -78,14 +78,21 @@ const EncodingTool = () => {
             reset();
           }}
         >
-          <option value="base64">Base64 (UTF-8)</option>
-          <option value="url">URL component</option>
-          <option value="html">HTML entities</option>
+          <option value="base64">
+            Base64 (UTF-8)&nbsp;&nbsp;➡️&nbsp;&nbsp;hello → aGVsbG8=
+          </option>
+          <option value="url">
+            URL component&nbsp;&nbsp;➡️&nbsp;&nbsp;hello world → hello%20world
+          </option>
+          <option value="html">
+            {'HTML entities\u00a0\u00a0➡️\u00a0\u00a0<tag> → &lt;tag&gt;'}
+          </option>
         </select>
       </div>
       <div>
         <label htmlFor="encoding-input">Input text</label>
         <TextArea
+          className="tool-text-input"
           id="encoding-input"
           rows={8}
           size="3"

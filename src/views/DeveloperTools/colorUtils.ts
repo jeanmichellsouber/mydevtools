@@ -80,8 +80,14 @@ export const describeColor = (rgb: RGB) => {
   });
   const luminance =
     0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  const contrastWhite = `${(1.05 / (luminance + 0.05)).toFixed(2)}:1`;
+  const contrastBlack = `${((luminance + 0.05) / 0.05).toFixed(2)}:1`;
   return {
     hex,
-    output: `HEX: ${hex}\nRGB: ${rgbText}\nHSL: ${hsl}\nContrast with white: ${(1.05 / (luminance + 0.05)).toFixed(2)}:1\nContrast with black: ${((luminance + 0.05) / 0.05).toFixed(2)}:1`,
+    rgb: rgbText,
+    hsl,
+    contrastWhite,
+    contrastBlack,
+    output: `HEX: ${hex}\nRGB: ${rgbText}\nHSL: ${hsl}\nContrast with white: ${contrastWhite}\nContrast with black: ${contrastBlack}`,
   };
 };
