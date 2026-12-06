@@ -13,7 +13,9 @@ const highlightJson = (value: string): ReactNode[] => {
   const highlighted: ReactNode[] = [];
   let position = 0;
 
-  for (const [index, match] of Array.from(value.matchAll(tokenPattern)).entries()) {
+  for (const [index, match] of Array.from(
+    value.matchAll(tokenPattern),
+  ).entries()) {
     const token = match[0];
     const start = match.index ?? position;
 
@@ -44,11 +46,19 @@ const highlightJson = (value: string): ReactNode[] => {
 
 export const ToolLayout = ({
   title,
+  titleAction,
   description,
   children,
 }: ToolLayoutProps) => (
   <Center>
-    <h1 className="gradientFont1">{title}</h1>
+    {titleAction ? (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <h1 className="gradientFont1">{title}</h1>
+        {titleAction}
+      </div>
+    ) : (
+      <h1 className="gradientFont1">{title}</h1>
+    )}
     <p>{description}</p>
     <BlankWrapper>
       <ToolContent>{children}</ToolContent>
@@ -82,6 +92,20 @@ export const ToolOutput = ({
           <label id="tool-result-label">Result</label>
           <div className="json-result-wrapper">
             <div className="json-result-controls">
+              <CustomTooltip content="Copy JSON result">
+                <Button
+                  className="json-result-copy"
+                  type="button"
+                  size="1"
+                  variant="soft"
+                  aria-label="Copy JSON result"
+                  aria-controls="tool-result"
+                  onClick={copy}
+                >
+                  <BsCopy size={16} aria-hidden="true" />
+                  Copy
+                </Button>
+              </CustomTooltip>
               <CustomTooltip content="Decrease result text size">
                 <Button
                   type="button"

@@ -86,6 +86,7 @@ const HashTool = () => {
       <div>
         <label htmlFor="hash-input">Input text</label>
         <TextArea
+          className="tool-text-input"
           id="hash-input"
           rows={8}
           size="3"
@@ -99,6 +100,7 @@ const HashTool = () => {
       <div>
         <label htmlFor="hash-expected">Expected hash (optional)</label>
         <TextField.Root
+          className="tool-text-input"
           id="hash-expected"
           value={expected}
           onChange={event => {

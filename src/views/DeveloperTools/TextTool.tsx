@@ -9,11 +9,12 @@ const TextTool = () => {
   return (
     <ToolLayout
       title="Text Formatter"
-      description="Change capitalization, sort lines, or remove duplicate lines."
+      description="Change capitalization, sort lines alphabetically, or remove duplicate lines."
     >
       <div>
         <label htmlFor="text-input">Input text</label>
         <TextArea
+          className="tool-text-input"
           id="text-input"
           rows={10}
           size="3"
@@ -54,7 +55,7 @@ const TextTool = () => {
             )
           }
         >
-          Sort lines
+          Sort lines alphabetically
         </Button>
         <Button
           variant="outline"

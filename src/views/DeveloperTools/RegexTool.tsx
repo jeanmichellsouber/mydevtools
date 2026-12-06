@@ -1,9 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, TextArea, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  Dialog,
+  Table,
+  TextArea,
+  TextField,
+  Theme,
+} from '@radix-ui/themes';
+import { MdInfoOutline } from 'react-icons/md';
+import { useThemeStore } from '@/stores/theme.store';
 import { ToolLayout } from './ToolLayout';
 import type { RegexResponse } from './regexUtils';
 
+const regexFlags = [
+  ['g', 'Global', 'Finds all matches, not just the first one.'],
+  ['i', 'Ignore Case', 'Ignores differences between uppercase and lowercase.'],
+  ['m', 'Multiline', 'Makes ^ and $ match the start and end of each line.'],
+  ['s', 'Dot All', 'Allows . to match line breaks as well.'],
+  ['u', 'Unicode', 'Enables full Unicode handling.'],
+  ['y', 'Sticky', 'Matches exactly at the lastIndex position.'],
+  ['d', 'Has Indices', 'Returns the start and end indices of matched groups.'],
+  ['v', 'Unicode Sets', 'Enables advanced Unicode set features.'],
+];
+
 const RegexTool = () => {
+  const theme = useThemeStore(state => state.theme);
   const [pattern, setPattern] = useState('');
   const [flags, setFlags] = useState('g');
   const [text, setText] = useState('');
@@ -158,11 +179,65 @@ const RegexTool = () => {
   return (
     <ToolLayout
       title="Regex Tester"
+      titleAction={
+        <Dialog.Root>
+          <Dialog.Trigger>
+            <Button
+              type="button"
+              variant="ghost"
+              color="gray"
+              aria-label="About Regex Tester"
+              style={{ minWidth: 40, minHeight: 40, cursor: 'pointer' }}
+            >
+              <MdInfoOutline size={24} aria-hidden="true" />
+            </Button>
+          </Dialog.Trigger>
+          <Theme appearance={theme} asChild>
+            <Dialog.Content maxWidth="800px" className={`${theme}-theme`}>
+              <Dialog.Title className="gradientFont1">
+                About Regex Tester
+              </Dialog.Title>
+              <Dialog.Description size="2" mb="4">
+                JavaScript regular expression flags and their meanings.
+              </Dialog.Description>
+              <Table.Root variant="surface">
+                <Table.Header>
+                  <Table.Row>
+                    <Table.ColumnHeaderCell>Flag</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>Name</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>Meaning</Table.ColumnHeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {regexFlags.map(([flag, name, meaning]) => (
+                    <Table.Row key={flag}>
+                      <Table.RowHeaderCell>
+                        <code>{flag}</code>
+                      </Table.RowHeaderCell>
+                      <Table.Cell>{name}</Table.Cell>
+                      <Table.Cell>{meaning}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table.Root>
+              <hr />
+              <div className="d-flex1" style={{ justifyContent: 'flex-end' }}>
+                <Dialog.Close>
+                  <Button size="2" variant="outline" color="gray">
+                    Close
+                  </Button>
+                </Dialog.Close>
+              </div>
+            </Dialog.Content>
+          </Theme>
+        </Dialog.Root>
+      }
       description="Test JavaScript regular expressions and inspect matches and capture groups."
     >
       <div>
         <label htmlFor="regex-pattern">Pattern</label>
         <TextField.Root
+          className="tool-text-input"
           id="regex-pattern"
           value={pattern}
           onChange={event => {
@@ -174,6 +249,7 @@ const RegexTool = () => {
       <div>
         <label htmlFor="regex-flags">Flags</label>
         <TextField.Root
+          className="tool-text-input"
           id="regex-flags"
           value={flags}
           onChange={event => {
@@ -185,6 +261,7 @@ const RegexTool = () => {
       <div>
         <label htmlFor="regex-text">Test text</label>
         <TextArea
+          className="tool-text-input"
           id="regex-text"
           rows={8}
           size="3"

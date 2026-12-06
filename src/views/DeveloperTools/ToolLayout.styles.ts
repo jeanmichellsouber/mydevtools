@@ -11,6 +11,23 @@ export const ToolContent = styled.div`
     padding: 0 0 6px;
   }
 
+  .tool-text-input,
+  #encoding-input,
+  #regex-pattern,
+  #regex-flags,
+  #regex-text,
+  #timestamp-seconds,
+  #timestamp-date,
+  #timestamp-zone,
+  .timestamp-calendar-field input,
+  #uuid-count,
+  #hash-input,
+  #hash-expected,
+  #color-input,
+  #text-input {
+    min-height: 40px;
+  }
+
   select {
     width: 100%;
     min-height: 40px;
@@ -19,6 +36,72 @@ export const ToolContent = styled.div`
     border-radius: 6px;
     background: var(--color-panel-solid);
     color: var(--gray-12);
+  }
+
+  .timestamp-date-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .timestamp-date-fields > .timestamp-iso-field {
+    flex: 1 1 250px;
+    min-width: 0;
+  }
+
+  .timestamp-date-fields > .timestamp-calendar-field {
+    flex: 0 1 170px;
+    min-width: 0;
+  }
+
+  body .dark-theme & .timestamp-calendar-field input {
+    color-scheme: dark;
+  }
+
+  .color-results {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .color-results > .color-result-capsule {
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 40px;
+    height: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--gray-7);
+    border-radius: 999px;
+    background: var(--gray-a3);
+    color: inherit;
+    font-size: inherit;
+    font-weight: normal;
+    line-height: 1.4;
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .color-result-capsule strong,
+  .color-result-capsule svg {
+    flex-shrink: 0;
+  }
+
+  .color-result-capsule code {
+    min-width: 0;
+  }
+
+  .color-results > .color-result-capsule:hover {
+    background: var(--gray-a4);
+  }
+
+  .color-contrast {
+    padding: 16px 0;
+  }
+
+  .color-contrast p:last-child {
+    margin-bottom: 0;
   }
 
   .tool-actions {
@@ -66,6 +149,13 @@ export const ToolContent = styled.div`
 
   .json-result-controls > button:hover {
     background: #a9ee9d;
+  }
+
+  .json-result-controls > .json-result-copy {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 10px;
+    line-height: 12px;
   }
 
   .json-result {
