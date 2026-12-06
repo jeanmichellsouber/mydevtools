@@ -107,7 +107,7 @@ const HashTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-full">
         <Button onClick={hash}>Calculate hash</Button>
       </div>
       {error && (

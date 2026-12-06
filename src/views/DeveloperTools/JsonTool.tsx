@@ -47,7 +47,7 @@ const JsonTool = () => {
 
   return (
     <ToolLayout title="JSON" description="Validate, format, or compact JSON.">
-      <div>
+      <div className="json-tool-input">
         <label htmlFor="json-input">JSON input</label>
         <TextArea
           id="json-input"
@@ -61,7 +61,7 @@ const JsonTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-half">
         <Button onClick={() => format(2)}>Format JSON</Button>
         <Button variant="outline" onClick={() => format(0)}>
           Compact JSON
@@ -72,7 +72,11 @@ const JsonTool = () => {
           Invalid JSON: {error}
         </p>
       )}
-      {output !== null && <ToolOutput value={output} />}
+      {output !== null && (
+        <div className="json-tool-output">
+          <ToolOutput value={output} syntaxHighlight />
+        </div>
+      )}
     </ToolLayout>
   );
 };

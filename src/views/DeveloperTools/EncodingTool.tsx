@@ -96,7 +96,7 @@ const EncodingTool = () => {
           }}
         />
       </div>
-      <div className="tool-actions">
+      <div className="tool-actions tool-actions-half">
         <Button onClick={() => run(false)}>Encode</Button>
         <Button variant="outline" onClick={() => run(true)}>
           Decode
