@@ -11,7 +11,7 @@ import * as Accordion from '@radix-ui/react-accordion';
 import { AccordionUnity } from '@/components/AccordionUnity';
 import { CopyCommandButton } from '@/components/CopyCommandButton';
 import { Dialog } from '@/components/Dialog';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Flex, Radio, Text, TextField } from '@radix-ui/themes';
 import { CustomCheckbox } from '@/components/CustomCheckbox';
 import {
@@ -28,6 +28,7 @@ import { generateSlug } from '@/utils/utils';
 import { MdInfoOutline } from 'react-icons/md';
 import { LuFileJson2 } from 'react-icons/lu';
 import { toast } from 'react-toastify/unstyled';
+import { notifyError } from '@/utils/notifications';
 import { ReactSortable } from 'react-sortablejs';
 import { Center } from '@/components/Center';
 import z from 'zod';
@@ -80,6 +81,18 @@ const CopyCommands = () => {
     useState<boolean>(false);
   const [info_Dialog, setInfo_Dialog] = useState<boolean>(false);
   const [importExportFile, setImportExportFile] = useState<File | null>(null);
+  const sortSaved = useRef(true);
+
+  const saveCommands = (commands: CommandsValues[] | null) => {
+    try {
+      if (commands === null) localStorage.removeItem('commands');
+      else localStorage.setItem('commands', JSON.stringify(commands));
+      return true;
+    } catch {
+      notifyError('Could not save command groups.');
+      return false;
+    }
+  };
 
   // functions related to the creation of groups of commands
 
@@ -113,14 +126,14 @@ const CopyCommands = () => {
       const newCommands = commands_LS.map((group: { id: string }) =>
         group.id === data.id ? data : group,
       );
-      localStorage.setItem('commands', JSON.stringify(newCommands));
+      if (!saveCommands(newCommands)) return;
       setCommands_LS(newCommands);
       setAdd_edit_dialog({ visible: false, upsert: null });
       reset({ list: [] });
       toast('Group of commands edited successfully!', { type: 'success' });
     } else {
       const newCommands = [...(commands_LS || []), data];
-      localStorage.setItem('commands', JSON.stringify(newCommands));
+      if (!saveCommands(newCommands)) return;
       setCommands_LS(newCommands);
       setAdd_edit_dialog({ visible: false, upsert: null });
       reset({ list: [] });
@@ -138,7 +151,7 @@ const CopyCommands = () => {
   };
 
   const deleteAllFn = () => {
-    localStorage.removeItem('commands');
+    if (!saveCommands(null)) return;
     setCommands_LS(null);
     setRemoveCommands_Dialog(false);
     toast('All groups of commands deleted successfully!', { type: 'success' });
@@ -155,7 +168,7 @@ const CopyCommands = () => {
         title: `${groupToDuplicate.title} (copy)`,
       };
       const newCommands = [...(commands_LS || []), newGroup];
-      localStorage.setItem('commands', JSON.stringify(newCommands));
+      if (!saveCommands(newCommands)) return;
       setCommands_LS(newCommands);
       toast('Group of commands duplicated successfully!', { type: 'success' });
     }
@@ -164,17 +177,24 @@ const CopyCommands = () => {
   const exportData = () => {
     if (!commands_LS || commands_LS.length === 0) return;
 
-    const dataStr =
-      'data:text/json;charset=utf-8,' +
-      encodeURIComponent(JSON.stringify(commands_LS));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute('href', dataStr);
-    downloadAnchorNode.setAttribute('download', 'copycommands.json');
-    document.body.appendChild(downloadAnchorNode); // required for firefox
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
-    setImportExport_Dialog(false);
-    toast('Data exported successfully!', { type: 'success' });
+    try {
+      const dataStr =
+        'data:text/json;charset=utf-8,' +
+        encodeURIComponent(JSON.stringify(commands_LS));
+      const downloadAnchorNode = document.createElement('a');
+      downloadAnchorNode.setAttribute('href', dataStr);
+      downloadAnchorNode.setAttribute('download', 'copycommands.json');
+      document.body.appendChild(downloadAnchorNode); // required for firefox
+      try {
+        downloadAnchorNode.click();
+      } finally {
+        downloadAnchorNode.remove();
+      }
+      setImportExport_Dialog(false);
+      toast('Data exported successfully!', { type: 'success' });
+    } catch {
+      notifyError('Could not export command groups.');
+    }
   };
 
   const importData = (file: File, appendOrReplace: 'append' | 'replace') => {
@@ -201,7 +221,7 @@ const CopyCommands = () => {
             appendOrReplace === 'append'
               ? [...(commands_LS || []), ...importedCommandsWithNewIds]
               : importedCommandsWithNewIds;
-          localStorage.setItem('commands', JSON.stringify(newCommands));
+          if (!saveCommands(newCommands)) return;
           setCommands_LS(newCommands);
           toast.success(
             `Data ${appendOrReplace === 'append' ? 'appended' : 'replaced'} successfully!`,
@@ -218,7 +238,14 @@ const CopyCommands = () => {
         ); // Show toast error
       }
     };
-    reader.readAsText(file);
+    reader.onerror = () => {
+      toast.error('Error reading file. Please try again.');
+    };
+    try {
+      reader.readAsText(file);
+    } catch {
+      toast.error('Error reading file. Please try again.');
+    }
 
     setImportExport_Dialog(false);
     setImportExportFile(null);
@@ -330,13 +357,15 @@ const CopyCommands = () => {
                 </div>
 
                 <Accordion.Root type="single" collapsible>
-                  <ReactSortable
+                  <ReactSortable<CommandsValues>
                     list={commands_LS}
                     setList={newList => {
+                      sortSaved.current = saveCommands(newList);
+                      if (!sortSaved.current) return;
                       setCommands_LS(newList);
-                      localStorage.setItem('commands', JSON.stringify(newList));
                     }}
                     onSort={() => {
+                      if (!sortSaved.current) return;
                       toast('New sorting of groups saved.', {
                         type: 'success',
                       });
@@ -640,10 +669,7 @@ const CopyCommands = () => {
                       (group: { id: string }) =>
                         group.id !== removeCommand_Dialog.id,
                     );
-                    localStorage.setItem(
-                      'commands',
-                      JSON.stringify(newCommands),
-                    );
+                    if (!saveCommands(newCommands)) return;
                     setCommands_LS(newCommands);
                     setRemoveCommand_Dialog({ open: false, id: null });
                     toast(

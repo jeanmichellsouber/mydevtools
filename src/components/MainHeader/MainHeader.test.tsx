@@ -12,6 +12,9 @@ describe('MainHeader', () => {
 
     expect(screen.getByTitle('MY_DEV Tools')).toBeInTheDocument();
     expect(
+      screen.getByRole('link', { name: 'Go to Copy Commands' }),
+    ).toHaveAttribute('href', '#/');
+    expect(
       screen.getByRole('option', { name: 'Light mode 💡' }),
     ).toBeInTheDocument();
     expect(

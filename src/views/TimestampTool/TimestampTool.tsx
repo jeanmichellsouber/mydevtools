@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, TextField } from '@radix-ui/themes';
-import { ToolLayout, ToolOutput } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout, ToolOutput } from '../shared/ToolLayout/ToolLayout';
 
 const isoDatePattern =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
@@ -15,12 +16,10 @@ const TimestampTool = () => {
       : null,
   );
   const [output, setOutput] = useState<string | null>(null);
-  const [error, setError] = useState('');
   const canSelectDate = dateText === '' || isoDatePattern.test(dateText);
 
   const reset = () => {
     setOutput(null);
-    setError('');
   };
 
   const convert = (source: 'timestamp' | 'date') => {
@@ -76,12 +75,11 @@ const TimestampTool = () => {
       setOutput(
         `Unix seconds: ${date.getTime() / 1000}\nISO UTC: ${date.toISOString()}\n${timeZone}: ${formatted}`,
       );
-      setError('');
     } catch (reason) {
       setOutput(null);
-      setError(
-        reason instanceof Error ? reason.message : 'Unable to convert date.',
-      );
+      const message =
+        reason instanceof Error ? reason.message : 'Unable to convert date.';
+      notifyError(message);
     }
   };
 
@@ -132,7 +130,7 @@ const TimestampTool = () => {
                 (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '0001-01-01')
               ) {
                 setOutput(null);
-                setError('Select a date between 0001-01-01 and 9999-12-31.');
+                notifyError('Select a date between 0001-01-01 and 9999-12-31.');
                 return;
               }
               setDateText(
@@ -195,11 +193,6 @@ const TimestampTool = () => {
           Convert date
         </Button>
       </div>
-      {error && (
-        <p className="tool-error" role="alert">
-          {error}
-        </p>
-      )}
       {output !== null && <ToolOutput value={output} />}
     </ToolLayout>
   );

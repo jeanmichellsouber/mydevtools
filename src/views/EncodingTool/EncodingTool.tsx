@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, TextArea } from '@radix-ui/themes';
-import { ToolLayout, ToolOutput } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout, ToolOutput } from '../shared/ToolLayout/ToolLayout';
 
 type Encoding = 'base64' | 'url' | 'html';
 
@@ -44,22 +45,19 @@ const EncodingTool = () => {
   const [input, setInput] = useState('');
   const [encoding, setEncoding] = useState<Encoding>('base64');
   const [output, setOutput] = useState<string | null>(null);
-  const [error, setError] = useState('');
 
   const reset = () => {
     setOutput(null);
-    setError('');
   };
 
   const run = (decode: boolean) => {
     try {
       setOutput(transform(input, encoding, decode));
-      setError('');
     } catch (reason) {
       setOutput(null);
-      setError(
-        reason instanceof Error ? reason.message : 'Unable to process input.',
-      );
+      const message =
+        reason instanceof Error ? reason.message : 'Unable to process input.';
+      notifyError(message);
     }
   };
 
@@ -109,11 +107,6 @@ const EncodingTool = () => {
           Decode
         </Button>
       </div>
-      {error && (
-        <p className="tool-error" role="alert">
-          {error}
-        </p>
-      )}
       {output !== null && <ToolOutput value={output} />}
     </ToolLayout>
   );

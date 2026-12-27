@@ -9,7 +9,9 @@ export const MainHeader = () => {
   return (
     <StyledMainHeader theme={theme}>
       <div>
-        <img src={MyDevToolsLogo} title="MY_DEV Tools" />
+        <a href="#/" aria-label="Go to Copy Commands">
+          <img src={MyDevToolsLogo} title="MY_DEV Tools" alt="MY_DEV Tools" />
+        </a>
       </div>
       <div>
         <CustomSelectbox

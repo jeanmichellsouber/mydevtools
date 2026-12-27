@@ -4,8 +4,8 @@ import {
   StyledCopyCommandLink,
 } from './CopyCommandButton.styles';
 import type { CopyCommandButtonProps } from './CopyCommandButton.types';
-import { toast } from 'react-toastify/unstyled';
-import { copyToClipboard, getCommandIconType } from '@/utils/utils';
+import { getCommandIconType } from '@/utils/utils';
+import { copyWithNotification } from '@/utils/notifications';
 import { GoLinkExternal } from 'react-icons/go';
 import { PiLinkSimple } from 'react-icons/pi';
 import { IoIosArrowForward } from 'react-icons/io';
@@ -32,8 +32,7 @@ export const CopyCommandButton = ({
       theme={theme}
       title={hint || label}
       onClick={() => {
-        copyToClipboard(label);
-        toast('Copied to clipboard!', { type: 'success' });
+        void copyWithNotification(label);
       }}
     >
       <div style={{ width: 'calc(100% - 20px)' }}>

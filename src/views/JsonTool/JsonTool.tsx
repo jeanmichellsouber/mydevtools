@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button, TextArea } from '@radix-ui/themes';
-import { ToolLayout, ToolOutput } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout, ToolOutput } from '../shared/ToolLayout/ToolLayout';
 
 const JsonTool = () => {
   const [input, setInput] = useState('');
   const [output, setOutput] = useState<string | null>(null);
-  const [error, setError] = useState('');
 
   const format = (indent: number) => {
     try {
@@ -38,10 +38,11 @@ const JsonTool = () => {
         }
       });
       setOutput(result);
-      setError('');
     } catch (reason) {
       setOutput(null);
-      setError(reason instanceof Error ? reason.message : 'Invalid JSON.');
+      const message =
+        reason instanceof Error ? reason.message : 'Invalid JSON.';
+      notifyError(`Invalid JSON: ${message}`);
     }
   };
 
@@ -57,7 +58,6 @@ const JsonTool = () => {
           onChange={event => {
             setInput(event.target.value);
             setOutput(null);
-            setError('');
           }}
         />
       </div>
@@ -67,11 +67,6 @@ const JsonTool = () => {
           Compact JSON
         </Button>
       </div>
-      {error && (
-        <p className="tool-error" role="alert">
-          Invalid JSON: {error}
-        </p>
-      )}
       {output !== null && (
         <div className="json-tool-output">
           <ToolOutput value={output} syntaxHighlight />
