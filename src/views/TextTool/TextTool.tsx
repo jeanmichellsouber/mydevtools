@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { Button, TextArea } from '@radix-ui/themes';
-import { ToolLayout, ToolOutput } from './ToolLayout';
+import { ToolLayout, ToolOutput } from '../shared/ToolLayout/ToolLayout';
 
 const TextTool = () => {
   const [input, setInput] = useState('');
   const [output, setOutput] = useState<string | null>(null);
+
+  const apply = (transform: (text: string) => string) => {
+    setOutput(previous => transform(previous ?? input));
+  };
 
   return (
     <ToolLayout
@@ -26,16 +30,16 @@ const TextTool = () => {
         />
       </div>
       <div className="tool-actions">
-        <Button onClick={() => setOutput(input.toUpperCase())}>
+        <Button onClick={() => apply(text => text.toUpperCase())}>
           UPPERCASE
         </Button>
-        <Button onClick={() => setOutput(input.toLowerCase())}>
+        <Button onClick={() => apply(text => text.toLowerCase())}>
           lowercase
         </Button>
         <Button
           onClick={() =>
-            setOutput(
-              input.replace(
+            apply(text =>
+              text.replace(
                 /\S+/gu,
                 word => word[0].toUpperCase() + word.slice(1).toLowerCase(),
               ),
@@ -47,8 +51,8 @@ const TextTool = () => {
         <Button
           variant="outline"
           onClick={() =>
-            setOutput(
-              input
+            apply(text =>
+              text
                 .split('\n')
                 .sort((a, b) => a.localeCompare(b))
                 .join('\n'),
@@ -59,7 +63,9 @@ const TextTool = () => {
         </Button>
         <Button
           variant="outline"
-          onClick={() => setOutput([...new Set(input.split('\n'))].join('\n'))}
+          onClick={() =>
+            apply(text => [...new Set(text.split('\n'))].join('\n'))
+          }
         >
           Remove duplicate lines
         </Button>

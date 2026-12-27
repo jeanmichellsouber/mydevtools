@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button, TextArea, TextField } from '@radix-ui/themes';
-import { ToolLayout, ToolOutput } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout, ToolOutput } from '../shared/ToolLayout/ToolLayout';
 
 type Algorithm = 'SHA-256' | 'SHA-384' | 'SHA-512';
 
@@ -10,23 +11,22 @@ const HashTool = () => {
   const [expected, setExpected] = useState('');
   const [output, setOutput] = useState<string | null>(null);
   const [verification, setVerification] = useState('');
-  const [error, setError] = useState('');
   const request = useRef(0);
 
   const reset = () => {
     request.current += 1;
     setOutput(null);
     setVerification('');
-    setError('');
   };
 
   const hash = async () => {
     const currentRequest = ++request.current;
     setOutput(null);
     setVerification('');
-    setError('');
     if (!globalThis.crypto?.subtle) {
-      setError('Hashing requires a secure context and a compatible browser.');
+      notifyError(
+        'Hashing requires a secure context and a compatible browser.',
+      );
       return;
     }
     const expectedValue = expected.trim();
@@ -35,7 +35,9 @@ const HashTool = () => {
       expectedValue &&
       (!/^[\da-f]+$/i.test(expectedValue) || expectedValue.length !== length)
     ) {
-      setError(`Expected hash must contain ${length} hexadecimal characters.`);
+      notifyError(
+        `Expected hash must contain ${length} hexadecimal characters.`,
+      );
       return;
     }
     try {
@@ -57,9 +59,9 @@ const HashTool = () => {
       );
     } catch (reason) {
       if (request.current !== currentRequest) return;
-      setError(
-        reason instanceof Error ? reason.message : 'Unable to calculate hash.',
-      );
+      const message =
+        reason instanceof Error ? reason.message : 'Unable to calculate hash.';
+      notifyError(message);
     }
   };
 
@@ -112,11 +114,6 @@ const HashTool = () => {
       <div className="tool-actions tool-actions-full">
         <Button onClick={hash}>Calculate hash</Button>
       </div>
-      {error && (
-        <p className="tool-error" role="alert">
-          {error}
-        </p>
-      )}
       {verification && <p role="status">{verification}</p>}
       {output !== null && <ToolOutput value={output} />}
     </ToolLayout>

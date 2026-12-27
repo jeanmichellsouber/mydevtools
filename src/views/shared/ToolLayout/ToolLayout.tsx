@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button, TextArea } from '@radix-ui/themes';
 import { BsCopy } from 'react-icons/bs';
+import { toast } from 'react-toastify/unstyled';
 import { BlankWrapper } from '@/components/BlankWrapper';
 import { Center } from '@/components/Center';
 import CustomTooltip from '@/components/CustomTooltip/CustomTooltip';
@@ -70,18 +71,14 @@ export const ToolOutput = ({
   value,
   syntaxHighlight = false,
 }: ToolOutputProps) => {
-  const [message, setMessage] = useState<{
-    value: string;
-    text: string;
-  } | null>(null);
   const [fontSizeStep, setFontSizeStep] = useState(10);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
-      setMessage({ value, text: 'Copied to clipboard.' });
+      toast('Copied to clipboard!', { type: 'success' });
     } catch {
-      setMessage({ value, text: 'Could not copy to clipboard.' });
+      toast('Could not copy to clipboard.', { type: 'error' });
     }
   };
 
@@ -92,7 +89,7 @@ export const ToolOutput = ({
           <label id="tool-result-label">Result</label>
           <div className="json-result-wrapper">
             <div className="json-result-controls">
-              <CustomTooltip content="Copy JSON result">
+              <CustomTooltip content="Copy JSON result" side="bottom">
                 <Button
                   className="json-result-copy"
                   type="button"
@@ -106,7 +103,7 @@ export const ToolOutput = ({
                   Copy
                 </Button>
               </CustomTooltip>
-              <CustomTooltip content="Decrease result text size">
+              <CustomTooltip content="Decrease result text size" side="bottom">
                 <Button
                   type="button"
                   size="1"
@@ -119,7 +116,7 @@ export const ToolOutput = ({
                   -
                 </Button>
               </CustomTooltip>
-              <CustomTooltip content="Increase result text size">
+              <CustomTooltip content="Increase result text size" side="bottom">
                 <Button
                   type="button"
                   size="1"
@@ -158,7 +155,6 @@ export const ToolOutput = ({
         <BsCopy aria-hidden="true" />
         Copy result
       </Button>
-      {message?.value === value && <p role="status">{message.text}</p>}
     </div>
   );
 };

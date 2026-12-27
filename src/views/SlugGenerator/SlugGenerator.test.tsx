@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify/unstyled';
 import SlugGenerator from './SlugGenerator';
 
 vi.mock('@/utils/utils', () => ({
@@ -15,6 +16,15 @@ vi.mock('react-toastify/unstyled', () => ({
 describe('SlugGenerator', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
   });
 
   it('generates and saves a slug when valid text is entered', () => {
@@ -46,6 +56,49 @@ describe('SlugGenerator', () => {
       .getAllByRole('button')
       .find(button => button.classList.contains('gradient1'));
     expect(generateButton).toBeDisabled();
+  });
+
+  it('notifies clipboard failures without claiming success', async () => {
+    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(
+      new Error('Denied'),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<SlugGenerator />);
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'JIRA-000000 [Bug] A bug was found in the application',
+      ),
+      { target: { value: 'Hello World' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Hello-World/i }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Could not copy to clipboard.', {
+        type: 'error',
+      }),
+    );
+    expect(toast).not.toHaveBeenCalledWith('Copied to clipboard!', {
+      type: 'success',
+    });
+  });
+
+  it('notifies when the slug history cannot be saved', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Storage full');
+    });
+    render(<SlugGenerator />);
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'JIRA-000000 [Bug] A bug was found in the application',
+      ),
+      { target: { value: 'Hello World' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Hello-World/i }));
+
+    expect(toast).toHaveBeenCalledWith('Could not save slug history.', {
+      type: 'error',
+    });
+    expect(screen.queryByText('Last used slugs')).not.toBeInTheDocument();
   });
 
   it('uses the selected separator', () => {
@@ -82,9 +135,7 @@ describe('SlugGenerator', () => {
     );
     render(<SlugGenerator />);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Delete First-Slug' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First-Slug' }));
     fireEvent.click(screen.getByRole('button', { name: /Yes, delete it/i }));
 
     expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([

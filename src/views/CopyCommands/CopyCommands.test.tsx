@@ -5,7 +5,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify/unstyled';
 import CopyCommands from './CopyCommands';
 
 vi.mock('react-sortablejs', () => ({
@@ -33,6 +34,12 @@ vi.mock('react-toastify/unstyled', () => ({
 describe('CopyCommands', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
   });
 
   it('shows an empty state when no command groups exist', () => {
@@ -100,5 +107,54 @@ describe('CopyCommands', () => {
     expect(screen.getByText('Development')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Development/i }));
     expect(screen.getByText('npm install')).toBeInTheDocument();
+  });
+
+  it('notifies when the import file cannot be read', async () => {
+    class FailedFileReader {
+      onload = null;
+      onerror: (() => void) | null = null;
+      readAsText() {
+        this.onerror?.();
+      }
+    }
+    vi.stubGlobal('FileReader', FailedFileReader);
+    render(<CopyCommands />);
+    fireEvent.click(screen.getByRole('button', { name: /Import \/ Export/i }));
+    const file = new File(['{}'], 'commands.json', {
+      type: 'application/json',
+    });
+    const fileInput = screen.getByLabelText(/Select a .json file/i);
+    fireEvent.change(fileInput, {
+      target: { files: [file] },
+    });
+    fireEvent.submit(fileInput.closest('form')!);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Error reading file. Please try again.',
+      ),
+    );
+  });
+
+  it('notifies when deleting command groups cannot be saved', () => {
+    localStorage.setItem(
+      'commands',
+      JSON.stringify([{ id: 'one', title: 'One', list: [] }]),
+    );
+    render(<CopyCommands />);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('Storage unavailable');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Delete all/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, delete all/i }));
+
+    expect(toast).toHaveBeenCalledWith('Could not save command groups.', {
+      type: 'error',
+    });
+    expect(toast).not.toHaveBeenCalledWith(
+      'All groups of commands deleted successfully!',
+      { type: 'success' },
+    );
+    expect(screen.getByText('One')).toBeInTheDocument();
   });
 });

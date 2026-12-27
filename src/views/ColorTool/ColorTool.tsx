@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Button, TextField } from '@radix-ui/themes';
 import { BsCopy } from 'react-icons/bs';
 import CustomTooltip from '@/components/CustomTooltip/CustomTooltip';
-import { ToolLayout } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout } from '../shared/ToolLayout/ToolLayout';
 import { describeColor, parseColor } from './colorUtils';
 
 type ColorResult = ReturnType<typeof describeColor>;
@@ -10,7 +11,6 @@ type ColorResult = ReturnType<typeof describeColor>;
 const ColorTool = () => {
   const [input, setInput] = useState('');
   const [result, setResult] = useState<ColorResult | null>(null);
-  const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState<{
     result: ColorResult;
     text: string;
@@ -21,20 +21,19 @@ const ColorTool = () => {
       await navigator.clipboard.writeText(value);
       setCopyStatus({ result: copiedResult, text: 'Copied to clipboard.' });
     } catch {
-      setCopyStatus({
-        result: copiedResult,
-        text: 'Could not copy to clipboard.',
-      });
+      setCopyStatus(null);
+      notifyError('Could not copy to clipboard.');
     }
   };
 
   const convert = () => {
     try {
       setResult(describeColor(parseColor(input)));
-      setError('');
     } catch (reason) {
       setResult(null);
-      setError(reason instanceof Error ? reason.message : 'Invalid color.');
+      const message =
+        reason instanceof Error ? reason.message : 'Invalid color.';
+      notifyError(message);
     }
   };
 
@@ -53,18 +52,12 @@ const ColorTool = () => {
           onChange={event => {
             setInput(event.target.value);
             setResult(null);
-            setError('');
           }}
         />
       </div>
       <div className="tool-actions tool-actions-full">
         <Button onClick={convert}>Convert color</Button>
       </div>
-      {error && (
-        <p className="tool-error" role="alert">
-          {error}
-        </p>
-      )}
       {result && (
         <>
           <div

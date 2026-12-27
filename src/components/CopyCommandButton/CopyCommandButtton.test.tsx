@@ -1,7 +1,34 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+import { toast } from 'react-toastify/unstyled';
 import { CopyCommandButton } from './CopyCommandButton';
 
+vi.mock('react-toastify/unstyled', () => ({ toast: vi.fn() }));
+
 describe('CopyCommandButton', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  it('shows an error notification if copying fails', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('Denied')) },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<CopyCommandButton label="npm install" type="command" />);
+    fireEvent.click(screen.getByRole('button', { name: /npm install/i }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Could not copy to clipboard.', {
+        type: 'error',
+      }),
+    );
+    expect(toast).not.toHaveBeenCalledWith('Copied to clipboard!', {
+      type: 'success',
+    });
+  });
   it('renders command button correctly', () => {
     // Render the component with type 'command'
     const { getByText } = render(

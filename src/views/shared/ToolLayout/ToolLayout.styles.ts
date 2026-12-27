@@ -129,11 +129,14 @@ export const ToolContent = styled.div`
   }
 
   .json-result-controls {
-    position: absolute;
-    top: 8px;
-    right: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
+    justify-content: flex-end;
     gap: 6px;
+    padding: 8px 8px 0;
+    margin-bottom: -48px;
   }
 
   .json-result-controls > button {
@@ -205,10 +208,6 @@ export const ToolContent = styled.div`
 
   body .dark-theme & .json-literal {
     color: #d4a5ff;
-  }
-
-  .tool-error {
-    color: var(--red-11);
   }
 
   pre {

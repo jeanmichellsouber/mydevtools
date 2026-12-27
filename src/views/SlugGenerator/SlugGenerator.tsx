@@ -1,6 +1,7 @@
 import { Button, Flex, Radio, Text, TextField } from '@radix-ui/themes';
 import { BlankWrapper } from '@/components/BlankWrapper';
-import { copyToClipboard, generateSlug } from '@/utils/utils';
+import { generateSlug } from '@/utils/utils';
+import { copyWithNotification, notifyError } from '@/utils/notifications';
 import { BsCopy, BsTrash } from 'react-icons/bs';
 import { useState } from 'react';
 import CustomTooltip from '@/components/CustomTooltip/CustomTooltip';
@@ -28,7 +29,13 @@ const SlugGenerator = () => {
   const arrayOfPossibilities = ['-', '_', '/', '—', '.', '+'];
 
   const saveListOfSlugToLocalStorage = (slugs: string[]) => {
-    localStorage.setItem('lastSlugs', JSON.stringify(slugs));
+    try {
+      localStorage.setItem('lastSlugs', JSON.stringify(slugs));
+      return true;
+    } catch {
+      notifyError('Could not save slug history.');
+      return false;
+    }
   };
 
   return (
@@ -95,14 +102,14 @@ const SlugGenerator = () => {
               disabled={invalidInput}
               onClick={() => {
                 const newSlug = generateSlug(inputText, separator);
-                copyToClipboard(newSlug);
-                toast('Copied to clipboard!', { type: 'success' });
+                void copyWithNotification(newSlug);
                 const filteredSlugs = listOfSlugs.filter(
                   slug => slug !== newSlug,
                 );
                 const updatedSlugs = [newSlug, ...filteredSlugs];
-                setListOfSlugs(updatedSlugs);
-                saveListOfSlugToLocalStorage(updatedSlugs);
+                if (saveListOfSlugToLocalStorage(updatedSlugs)) {
+                  setListOfSlugs(updatedSlugs);
+                }
               }}
             >
               <span>
@@ -140,10 +147,7 @@ const SlugGenerator = () => {
                           minHeight: '45px',
                         }}
                         onClick={() => {
-                          copyToClipboard(slug);
-                          toast('Copied to clipboard!', {
-                            type: 'success',
-                          });
+                          void copyWithNotification(slug);
                         }}
                       >
                         {slug} <BsCopy />
@@ -195,8 +199,8 @@ const SlugGenerator = () => {
             variant="solid"
             color="red"
             onClick={() => {
+              if (!saveListOfSlugToLocalStorage([])) return;
               setListOfSlugs([]);
-              saveListOfSlugToLocalStorage([]);
               setRemoveSlugs_Dialog(false);
             }}
           >
@@ -235,8 +239,8 @@ const SlugGenerator = () => {
               const updatedSlugs = listOfSlugs.filter(
                 (_, index) => index !== slugToDelete.index,
               );
+              if (!saveListOfSlugToLocalStorage(updatedSlugs)) return;
               setListOfSlugs(updatedSlugs);
-              saveListOfSlugToLocalStorage(updatedSlugs);
               setSlugToDelete(null);
               toast('Slug deleted successfully!', { type: 'success' });
             }}

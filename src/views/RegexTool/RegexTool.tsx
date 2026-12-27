@@ -9,7 +9,8 @@ import {
 } from '@radix-ui/themes';
 import { MdInfoOutline } from 'react-icons/md';
 import { useThemeStore } from '@/stores/theme.store';
-import { ToolLayout } from './ToolLayout';
+import { notifyError } from '@/utils/notifications';
+import { ToolLayout } from '../shared/ToolLayout/ToolLayout';
 import type { RegexResponse } from './regexUtils';
 
 const regexFlags = [
@@ -58,34 +59,31 @@ const RegexTool = () => {
       const timer = window.setTimeout(() => {
         stop();
         setRunning(false);
-        setResult({
-          error:
-            'The expression took too long to run. Simplify the pattern or input.',
-        });
+        const error =
+          'The expression took too long to run. Simplify the pattern or input.';
+        notifyError(error);
       }, 2000);
       active.current = { worker, timer };
       worker.onmessage = (event: MessageEvent<RegexResponse>) => {
         if (active.current?.worker !== worker) return;
         stop();
         setRunning(false);
-        setResult(event.data);
+        if ('error' in event.data) notifyError(event.data.error);
+        else setResult(event.data);
       };
       worker.onerror = () => {
         if (active.current?.worker !== worker) return;
         stop();
         setRunning(false);
-        setResult({ error: 'Unable to run the expression in a worker.' });
+        notifyError('Unable to run the expression in a worker.');
       };
       worker.postMessage({ pattern, flags, text });
     } catch (reason) {
       stop();
       setRunning(false);
-      setResult({
-        error:
-          reason instanceof Error
-            ? reason.message
-            : 'Unable to start a worker.',
-      });
+      const error =
+        reason instanceof Error ? reason.message : 'Unable to start a worker.';
+      notifyError(error);
     }
   };
 
@@ -277,11 +275,6 @@ const RegexTool = () => {
           {running ? 'Testing…' : 'Test expression'}
         </Button>
       </div>
-      {result && 'error' in result && (
-        <p className="tool-error" role="alert">
-          {result.error}
-        </p>
-      )}
       {result && 'matches' in result && (
         <section aria-label="Regex results">
           <p role="status">
