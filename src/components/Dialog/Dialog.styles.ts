@@ -1,6 +1,9 @@
 import styled from 'styled-components';
 
-export const StyledDialog = styled.div`
+export const StyledDialog = styled.div<{
+  theme: 'light' | 'dark';
+  variant: 'default' | 'plain';
+}>`
   position: fixed;
   top: 0;
   left: 0;
@@ -14,9 +17,17 @@ export const StyledDialog = styled.div`
   .content {
     width: 873px;
     max-width: calc(100% - 40px);
-    background: ${props => (props.theme === 'light' ? 'white' : '#1e1e1e')};
-    border-radius: 8px;
-    padding: 30px;
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.05);
+    max-height: ${props =>
+      props.variant === 'plain' ? '95vh' : 'calc(100vh - 40px)'};
+    background: ${props =>
+      props.variant === 'plain'
+        ? 'transparent'
+        : props.theme === 'light'
+          ? 'white'
+          : '#1e1e1e'};
+    border-radius: ${props => (props.variant === 'plain' ? '0' : '8px')};
+    padding: ${props => (props.variant === 'plain' ? '0' : '30px')};
+    box-shadow: ${props =>
+      props.variant === 'plain' ? 'none' : '0 10px 20px rgba(0, 0, 0, 0.05)'};
   }
 `;

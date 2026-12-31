@@ -3,34 +3,93 @@ import { BlankWrapper } from '@/components/BlankWrapper';
 import { generateSlug } from '@/utils/utils';
 import { copyWithNotification, notifyError } from '@/utils/notifications';
 import { BsCopy, BsTrash } from 'react-icons/bs';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CustomTooltip from '@/components/CustomTooltip/CustomTooltip';
 import { toast } from 'react-toastify/unstyled';
 import { Center } from '@/components/Center';
 import { Dialog } from '@/components/Dialog/Dialog';
 import { RiDeleteBin7Line } from 'react-icons/ri';
+import { API_BASE_URL, useAuthStore } from '@/stores/auth.store';
 
 const SlugGenerator = () => {
+  const authenticatedUser = useAuthStore(state => state.user);
+  const authLoading = useAuthStore(state => state.isLoading);
   const [inputText, setInputText] = useState<string>('');
   const [separator, setSeparator] = useState<string>('-');
-  const [listOfSlugs, setListOfSlugs] = useState<string[]>(() => {
-    const savedSlugs = localStorage.getItem('lastSlugs');
-    return savedSlugs ? JSON.parse(savedSlugs) : [];
-  });
+  const [listOfSlugs, setListOfSlugs] = useState<string[]>([]);
+  const [slugsLoading, setSlugsLoading] = useState(true);
   const [removeSlugs_Dialog, setRemoveSlugs_Dialog] = useState(false);
   const [slugToDelete, setSlugToDelete] = useState<{
     slug: string;
     index: number;
   } | null>(null);
+  const lockVersion = useRef<number | null>(null);
 
   const invalidInput =
     !inputText || (inputText.trim().length === 0 && inputText.length > 0);
 
   const arrayOfPossibilities = ['-', '_', '/', '—', '.', '+'];
 
-  const saveListOfSlugToLocalStorage = (slugs: string[]) => {
+  const saveSlugHistory = async (slugs: string[]) => {
+    if (!authenticatedUser) {
+      try {
+        localStorage.setItem('lastSlugs', JSON.stringify(slugs));
+        return true;
+      } catch {
+        notifyError('Could not save slug history.');
+        return false;
+      }
+    }
+
+    if (slugsLoading) return false;
+
     try {
-      localStorage.setItem('lastSlugs', JSON.stringify(slugs));
+      const csrfResponse = await fetch(`${API_BASE_URL}/api/v1/csrf`, {
+        credentials: 'include',
+      });
+      if (!csrfResponse.ok) throw new Error('Could not initialize CSRF');
+
+      const csrfPayload = (await csrfResponse.json()) as { csrf_token: string };
+      const response = await fetch(`${API_BASE_URL}/api/v1/slugs`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfPayload.csrf_token,
+        },
+        body: JSON.stringify({
+          data: slugs,
+          lock_version: lockVersion.current,
+        }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 409) {
+          const reloadResponse = await fetch(`${API_BASE_URL}/api/v1/slugs`, {
+            credentials: 'include',
+          });
+          if (reloadResponse.ok) {
+            const reloaded = (await reloadResponse.json()) as {
+              data: string[];
+              lock_version: number | null;
+            };
+            lockVersion.current = reloaded.lock_version;
+            setListOfSlugs(reloaded.data);
+          }
+          notifyError(
+            'Slug history changed in another session. Reloaded the latest history.',
+          );
+        } else {
+          notifyError('Could not save slug history.');
+        }
+        return false;
+      }
+
+      const payload = (await response.json()) as {
+        data: string[];
+        lock_version: number;
+      };
+      lockVersion.current = payload.lock_version;
       return true;
     } catch {
       notifyError('Could not save slug history.');
@@ -38,11 +97,64 @@ const SlugGenerator = () => {
     }
   };
 
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!authenticatedUser) {
+      try {
+        const savedSlugs = localStorage.getItem('lastSlugs');
+        setListOfSlugs(savedSlugs ? (JSON.parse(savedSlugs) as string[]) : []);
+      } catch {
+        setListOfSlugs([]);
+        notifyError('Could not read slug history.');
+      }
+      lockVersion.current = null;
+      setSlugsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSlugsLoading(true);
+
+    void fetch(`${API_BASE_URL}/api/v1/slugs`, { credentials: 'include' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load slug history');
+        return (await response.json()) as {
+          data: string[];
+          lock_version: number | null;
+        };
+      })
+      .then(payload => {
+        if (cancelled) return;
+        lockVersion.current = payload.lock_version;
+        setListOfSlugs(payload.data);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        notifyError('Could not load slug history.');
+        setListOfSlugs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSlugsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticatedUser, authLoading]);
+
   return (
     <>
       <Center>
         <h1 className="gradientFont1">Slug Generator</h1>
         <p>Create slugs based on your text. Perfect for URLs and branches.</p>
+        <p>
+          Storing slugs in:{' '}
+          <strong className="colorGreen1">
+            {authenticatedUser ? 'User Account' : 'Local Storage'}
+          </strong>
+          {slugsLoading ? ' (loading...)' : '.'}
+        </p>
 
         <BlankWrapper>
           <h3 className="smallerHeading">Generate your slug</h3>
@@ -99,15 +211,15 @@ const SlugGenerator = () => {
                 width: '100%',
                 minHeight: '45px',
               }}
-              disabled={invalidInput}
-              onClick={() => {
+              disabled={invalidInput || slugsLoading}
+              onClick={async () => {
                 const newSlug = generateSlug(inputText, separator);
                 void copyWithNotification(newSlug);
                 const filteredSlugs = listOfSlugs.filter(
                   slug => slug !== newSlug,
                 );
                 const updatedSlugs = [newSlug, ...filteredSlugs];
-                if (saveListOfSlugToLocalStorage(updatedSlugs)) {
+                if (await saveSlugHistory(updatedSlugs)) {
                   setListOfSlugs(updatedSlugs);
                 }
               }}
@@ -198,8 +310,8 @@ const SlugGenerator = () => {
             size="2"
             variant="solid"
             color="red"
-            onClick={() => {
-              if (!saveListOfSlugToLocalStorage([])) return;
+            onClick={async () => {
+              if (!(await saveSlugHistory([]))) return;
               setListOfSlugs([]);
               setRemoveSlugs_Dialog(false);
             }}
@@ -231,7 +343,7 @@ const SlugGenerator = () => {
             size="2"
             variant="solid"
             color="red"
-            onClick={() => {
+            onClick={async () => {
               if (!slugToDelete) {
                 return;
               }
@@ -239,7 +351,7 @@ const SlugGenerator = () => {
               const updatedSlugs = listOfSlugs.filter(
                 (_, index) => index !== slugToDelete.index,
               );
-              if (!saveListOfSlugToLocalStorage(updatedSlugs)) return;
+              if (!(await saveSlugHistory(updatedSlugs))) return;
               setListOfSlugs(updatedSlugs);
               setSlugToDelete(null);
               toast('Slug deleted successfully!', { type: 'success' });

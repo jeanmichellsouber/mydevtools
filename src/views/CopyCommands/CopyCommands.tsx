@@ -11,7 +11,8 @@ import * as Accordion from '@radix-ui/react-accordion';
 import { AccordionUnity } from '@/components/AccordionUnity';
 import { CopyCommandButton } from '@/components/CopyCommandButton';
 import { Dialog } from '@/components/Dialog';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAuthStore, API_BASE_URL } from '@/stores/auth.store';
 import { Button, Flex, Radio, Text, TextField } from '@radix-ui/themes';
 import { CustomCheckbox } from '@/components/CustomCheckbox';
 import {
@@ -36,7 +37,7 @@ import { zodResolver } from '@hookform/resolvers/zod/src/index.js';
 
 // ZOD schemas
 
-export const commandsSchema = z.object({
+const commandsSchema = z.object({
   title: z.string().min(1, 'Group title is required'),
   id: z.string().min(1, 'ID is required'),
   list: z
@@ -54,6 +55,33 @@ export const commandsSchema = z.object({
 
 type CommandsValues = z.infer<typeof commandsSchema>;
 
+const parseCommandsData = (value: unknown): CommandsValues[] => {
+  let parsed = value;
+
+  for (
+    let attempt = 0;
+    attempt < 2 && typeof parsed === 'string';
+    attempt += 1
+  ) {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return [];
+    }
+  }
+
+  if (!Array.isArray(parsed)) return [];
+
+  return parsed.filter(
+    (group): group is CommandsValues =>
+      typeof group === 'object' &&
+      group !== null &&
+      typeof group.title === 'string' &&
+      typeof group.id === 'string' &&
+      Array.isArray(group.list),
+  );
+};
+
 type ImportExportValues = {
   appendOrReplace: 'append' | 'replace';
   file: File | null;
@@ -61,9 +89,12 @@ type ImportExportValues = {
 
 const CopyCommands = () => {
   // definitions of states and functions related to the management of groups of commands
-  const [commands_LS, setCommands_LS] = useState(
-    JSON.parse(localStorage.getItem('commands') || 'null'),
-  );
+  const authenticatedUser = useAuthStore(state => state.user);
+  const authLoading = useAuthStore(state => state.isLoading);
+  const [commands_LS, setCommands_LS] = useState<CommandsValues[] | null>(null);
+  const [commandsLoading, setCommandsLoading] = useState(true);
+  const lockVersion = useRef<number | null>(null);
+
   const [add_edit_dialog, setAdd_edit_dialog] = useState<{
     visible: boolean;
     upsert: string | null;
@@ -82,11 +113,72 @@ const CopyCommands = () => {
   const [info_Dialog, setInfo_Dialog] = useState<boolean>(false);
   const [importExportFile, setImportExportFile] = useState<File | null>(null);
   const sortSaved = useRef(true);
+  const pendingSort = useRef<CommandsValues[] | null>(null);
 
-  const saveCommands = (commands: CommandsValues[] | null) => {
+  const saveCommands = async (commands: CommandsValues[] | null) => {
+    if (!authenticatedUser) {
+      try {
+        if (commands === null) localStorage.removeItem('commands');
+        else localStorage.setItem('commands', JSON.stringify(commands));
+        return true;
+      } catch {
+        notifyError('Could not save command groups.');
+        return false;
+      }
+    }
+
     try {
-      if (commands === null) localStorage.removeItem('commands');
-      else localStorage.setItem('commands', JSON.stringify(commands));
+      if (commandsLoading) return false;
+
+      const csrfResponse = await fetch(`${API_BASE_URL}/api/v1/csrf`, {
+        credentials: 'include',
+      });
+      if (!csrfResponse.ok) throw new Error('Could not initialize CSRF');
+
+      const csrfPayload = (await csrfResponse.json()) as { csrf_token: string };
+      const response = await fetch(`${API_BASE_URL}/api/v1/commands`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfPayload.csrf_token,
+        },
+        body: JSON.stringify({
+          data: commands ?? [],
+          lock_version: lockVersion.current,
+        }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 409) {
+          const reloadResponse = await fetch(
+            `${API_BASE_URL}/api/v1/commands`,
+            {
+              credentials: 'include',
+            },
+          );
+          if (reloadResponse.ok) {
+            const reloaded = (await reloadResponse.json()) as {
+              data: unknown;
+              lock_version: number | null;
+            };
+            lockVersion.current = reloaded.lock_version;
+            setCommands_LS(parseCommandsData(reloaded.data));
+          }
+          notifyError(
+            'Command groups changed in another session. Reloaded the latest groups.',
+          );
+        } else {
+          notifyError('Could not save command groups.');
+        }
+        return false;
+      }
+
+      const payload = (await response.json()) as {
+        data: unknown;
+        lock_version: number;
+      };
+      lockVersion.current = payload.lock_version;
       return true;
     } catch {
       notifyError('Could not save command groups.');
@@ -121,19 +213,19 @@ const CopyCommands = () => {
   const title = useWatch({ control, name: 'title' });
   // const listFields = useWatch({ control, name: 'list' });
 
-  const onSubmit: SubmitHandler<CommandsValues> = data => {
+  const onSubmit: SubmitHandler<CommandsValues> = async data => {
     if (add_edit_dialog.upsert === 'edit') {
-      const newCommands = commands_LS.map((group: { id: string }) =>
+      const newCommands = (commands_LS || []).map((group: CommandsValues) =>
         group.id === data.id ? data : group,
       );
-      if (!saveCommands(newCommands)) return;
+      if (!(await saveCommands(newCommands))) return;
       setCommands_LS(newCommands);
       setAdd_edit_dialog({ visible: false, upsert: null });
       reset({ list: [] });
       toast('Group of commands edited successfully!', { type: 'success' });
     } else {
       const newCommands = [...(commands_LS || []), data];
-      if (!saveCommands(newCommands)) return;
+      if (!(await saveCommands(newCommands))) return;
       setCommands_LS(newCommands);
       setAdd_edit_dialog({ visible: false, upsert: null });
       reset({ list: [] });
@@ -150,15 +242,15 @@ const CopyCommands = () => {
     setRemoveCommand_Dialog({ open: true, id });
   };
 
-  const deleteAllFn = () => {
-    if (!saveCommands(null)) return;
+  const deleteAllFn = async () => {
+    if (!(await saveCommands(null))) return;
     setCommands_LS(null);
     setRemoveCommands_Dialog(false);
     toast('All groups of commands deleted successfully!', { type: 'success' });
   };
 
-  const duplicateFn = (id: string) => {
-    const groupToDuplicate = commands_LS.find(
+  const duplicateFn = async (id: string) => {
+    const groupToDuplicate = (commands_LS || []).find(
       (group: { id: string }) => group.id === id,
     );
     if (groupToDuplicate) {
@@ -168,7 +260,7 @@ const CopyCommands = () => {
         title: `${groupToDuplicate.title} (copy)`,
       };
       const newCommands = [...(commands_LS || []), newGroup];
-      if (!saveCommands(newCommands)) return;
+      if (!(await saveCommands(newCommands))) return;
       setCommands_LS(newCommands);
       toast('Group of commands duplicated successfully!', { type: 'success' });
     }
@@ -199,7 +291,7 @@ const CopyCommands = () => {
 
   const importData = (file: File, appendOrReplace: 'append' | 'replace') => {
     const reader = new FileReader();
-    reader.onload = e => {
+    reader.onload = async e => {
       try {
         const importedCommands = JSON.parse(e.target?.result as string);
         if (
@@ -221,7 +313,7 @@ const CopyCommands = () => {
             appendOrReplace === 'append'
               ? [...(commands_LS || []), ...importedCommandsWithNewIds]
               : importedCommandsWithNewIds;
-          if (!saveCommands(newCommands)) return;
+          if (!(await saveCommands(newCommands))) return;
           setCommands_LS(newCommands);
           toast.success(
             `Data ${appendOrReplace === 'append' ? 'appended' : 'replaced'} successfully!`,
@@ -272,7 +364,7 @@ const CopyCommands = () => {
   // functions related to the editing of groups of commands
 
   const editSpecificFn = (id: string) => {
-    const groupToEdit = commands_LS.find(
+    const groupToEdit = (commands_LS || []).find(
       (group: { id: string }) => group.id === id,
     );
     if (groupToEdit) {
@@ -282,6 +374,53 @@ const CopyCommands = () => {
   };
 
   // useeffects
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!authenticatedUser) {
+      try {
+        const storedCommands = JSON.parse(
+          localStorage.getItem('commands') || 'null',
+        ) as CommandsValues[] | null;
+        setCommands_LS(storedCommands);
+      } catch {
+        setCommands_LS(null);
+        notifyError('Could not read command groups from local storage.');
+      }
+      lockVersion.current = null;
+      setCommandsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCommandsLoading(true);
+
+    void fetch(`${API_BASE_URL}/api/v1/commands`, { credentials: 'include' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load command groups');
+        return (await response.json()) as {
+          data: unknown;
+          lock_version: number | null;
+        };
+      })
+      .then(payload => {
+        if (cancelled) return;
+        lockVersion.current = payload.lock_version;
+        setCommands_LS(parseCommandsData(payload.data));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        notifyError('Could not load command groups.');
+        setCommands_LS(null);
+      })
+      .finally(() => {
+        if (!cancelled) setCommandsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticatedUser, authLoading]);
 
   return (
     <>
@@ -306,7 +445,10 @@ const CopyCommands = () => {
         </p>
         <p>
           Storing strings in:{' '}
-          <strong className="colorGreen1">Local Storage</strong>.
+          <strong className="colorGreen1">
+            {authenticatedUser ? 'User Account' : 'Local Storage'}
+          </strong>
+          {commandsLoading ? ' (loading...)' : '.'}
         </p>
 
         <BlankWrapper>
@@ -320,6 +462,7 @@ const CopyCommands = () => {
                 setAdd_edit_dialog({ visible: true, upsert: 'add' });
               }}
               title="Click to add a new group of commands at the end of the current list of groups."
+              disabled={commandsLoading}
             />
             <ManagementButton
               label={`Delete all groups (${commands_LS ? commands_LS?.length : 0})`}
@@ -328,7 +471,9 @@ const CopyCommands = () => {
               onClick={() => {
                 setRemoveCommands_Dialog(true);
               }}
-              disabled={!commands_LS || commands_LS.length === 0}
+              disabled={
+                !commands_LS || commands_LS.length === 0 || commandsLoading
+              }
               title="Click to delete all groups of commands at once."
             />
             <ManagementButton
@@ -339,6 +484,7 @@ const CopyCommands = () => {
                 setImportExport_Dialog(true);
               }}
               title="Click to import or export groups of commands. Data is in JSON format."
+              disabled={commandsLoading}
             />
           </div>
           <hr />
@@ -360,19 +506,25 @@ const CopyCommands = () => {
                   <ReactSortable<CommandsValues>
                     list={commands_LS}
                     setList={newList => {
-                      sortSaved.current = saveCommands(newList);
-                      if (!sortSaved.current) return;
+                      if (commandsLoading) return;
+                      pendingSort.current = newList;
                       setCommands_LS(newList);
                     }}
-                    onSort={() => {
+                    onSort={async () => {
+                      const newList = pendingSort.current;
+                      if (!newList) return;
+
+                      sortSaved.current = await saveCommands(newList);
                       if (!sortSaved.current) return;
+
+                      pendingSort.current = null;
                       toast('New sorting of groups saved.', {
                         type: 'success',
                       });
                     }}
                     handle=".draggable-handle"
                   >
-                    {commands_LS.map((group: CommandsValues) => (
+                    {commands_LS?.map((group: CommandsValues) => (
                       <AccordionUnity
                         id={group.id}
                         key={group?.id}
@@ -664,12 +816,12 @@ const CopyCommands = () => {
                   size="2"
                   variant="solid"
                   color="red"
-                  onClick={() => {
-                    const newCommands = commands_LS.filter(
+                  onClick={async () => {
+                    const newCommands = (commands_LS || []).filter(
                       (group: { id: string }) =>
                         group.id !== removeCommand_Dialog.id,
                     );
-                    if (!saveCommands(newCommands)) return;
+                    if (!(await saveCommands(newCommands))) return;
                     setCommands_LS(newCommands);
                     setRemoveCommand_Dialog({ open: false, id: null });
                     toast(

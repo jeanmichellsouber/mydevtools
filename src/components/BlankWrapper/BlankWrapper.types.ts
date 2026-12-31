@@ -1,3 +1,1 @@
-export interface BlankWrapperProps {
-  children?: React.ReactNode;
-}
+export type BlankWrapperProps = React.HTMLAttributes<HTMLDivElement>;
