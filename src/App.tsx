@@ -13,6 +13,7 @@ import UuidTool from './views/UuidTool/UuidTool';
 import HashTool from './views/HashTool/HashTool';
 import ColorTool from './views/ColorTool/ColorTool';
 import TextTool from './views/TextTool/TextTool';
+import PostItNotes from './views/PostItNotes/PostItNotes';
 import CustomTooltip from './components/CustomTooltip/CustomTooltip';
 import 'react-toastify/dist/ReactToastify.css';
 import { ToastContainer } from 'react-toastify/unstyled';
@@ -30,13 +31,20 @@ import {
   LuHash,
   LuPalette,
   LuRegex,
+  LuStickyNote,
   LuText,
 } from 'react-icons/lu';
+import { useEffect } from 'react';
 import { useThemeStore } from './stores/theme.store';
-// import { CgDisplayFlex } from 'react-icons/cg';
+import { useAuthStore } from './stores/auth.store';
 
 const App = () => {
   const theme = useThemeStore(state => state.theme);
+  const restoreSession = useAuthStore(state => state.restoreSession);
+
+  useEffect(() => {
+    void restoreSession();
+  }, [restoreSession]);
 
   return (
     <div className={theme === 'dark' ? 'dark-theme' : 'light-theme'}>
@@ -48,6 +56,11 @@ const App = () => {
               <li>
                 <NavLink to="/">
                   <HiOutlineCommandLine /> Copy Commands
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/post-it-notes">
+                  <LuStickyNote /> Post-it Notes
                 </NavLink>
               </li>
               <li>
@@ -145,6 +158,7 @@ const App = () => {
               <Route path="/hash" element={<HashTool />} />
               <Route path="/colors" element={<ColorTool />} />
               <Route path="/text" element={<TextTool />} />
+              <Route path="/post-it-notes" element={<PostItNotes />} />
               {/* <Route path="/flexplanation" element={<Flexplanation />} /> */}
               <Route path="*" element={<NotFound />} />
             </Routes>

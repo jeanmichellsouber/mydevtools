@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify/unstyled';
 import SlugGenerator from './SlugGenerator';
+import { useAuthStore } from '@/stores/auth.store';
 
 vi.mock('@/utils/utils', () => ({
   copyToClipboard: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('react-toastify/unstyled', () => ({
 describe('SlugGenerator', () => {
   beforeEach(() => {
     localStorage.clear();
+    useAuthStore.setState({ user: null, isLoading: false });
     vi.stubGlobal('navigator', {
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
@@ -27,7 +29,7 @@ describe('SlugGenerator', () => {
     vi.clearAllMocks();
   });
 
-  it('generates and saves a slug when valid text is entered', () => {
+  it('generates and saves a slug when valid text is entered', async () => {
     render(<SlugGenerator />);
 
     const input = screen.getByPlaceholderText(
@@ -37,10 +39,12 @@ describe('SlugGenerator', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Hello-World/i }));
 
-    expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
-      'Hello-World',
-    ]);
-    expect(screen.getByText('Last used slugs')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
+        'Hello-World',
+      ]);
+      expect(screen.getByText('Last used slugs')).toBeInTheDocument();
+    });
   });
 
   it('disables generation for whitespace-only input', () => {
@@ -117,18 +121,20 @@ describe('SlugGenerator', () => {
     ).toBeInTheDocument();
   });
 
-  it('clears the saved slug history after confirmation', () => {
+  it('clears the saved slug history after confirmation', async () => {
     localStorage.setItem('lastSlugs', JSON.stringify(['Old-Slug']));
     render(<SlugGenerator />);
 
     fireEvent.click(screen.getByRole('button', { name: /Clear history/i }));
     fireEvent.click(screen.getByRole('button', { name: /Yes, delete all/i }));
 
-    expect(localStorage.getItem('lastSlugs')).toBe('[]');
-    expect(screen.queryByText('Last used slugs')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(localStorage.getItem('lastSlugs')).toBe('[]');
+      expect(screen.queryByText('Last used slugs')).not.toBeInTheDocument();
+    });
   });
 
-  it('deletes only the selected slug after confirmation', () => {
+  it('deletes only the selected slug after confirmation', async () => {
     localStorage.setItem(
       'lastSlugs',
       JSON.stringify(['First-Slug', 'Second-Slug']),
@@ -138,10 +144,38 @@ describe('SlugGenerator', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete First-Slug' }));
     fireEvent.click(screen.getByRole('button', { name: /Yes, delete it/i }));
 
-    expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
-      'Second-Slug',
-    ]);
-    expect(screen.queryByText('First-Slug')).not.toBeInTheDocument();
-    expect(screen.getByText('Second-Slug')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('lastSlugs') || '[]')).toEqual([
+        'Second-Slug',
+      ]);
+      expect(screen.queryByText('First-Slug')).not.toBeInTheDocument();
+      expect(screen.getByText('Second-Slug')).toBeInTheDocument();
+    });
+  });
+
+  it('loads slug history from the API for an authenticated user', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 1,
+        name: 'Jean Michell',
+        email_address: 'jean@example.com',
+      },
+      isLoading: false,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: ['Server-Slug'],
+          lock_version: 1,
+        }),
+      }),
+    );
+
+    render(<SlugGenerator />);
+
+    expect(await screen.findByText('Server-Slug')).toBeInTheDocument();
   });
 });

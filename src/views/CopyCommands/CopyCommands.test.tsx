@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify/unstyled';
 import CopyCommands from './CopyCommands';
+import { useAuthStore } from '@/stores/auth.store';
 
 vi.mock('react-sortablejs', () => ({
   ReactSortable: ({ children }: { children: React.ReactNode }) => (
@@ -34,6 +35,7 @@ vi.mock('react-toastify/unstyled', () => ({
 describe('CopyCommands', () => {
   beforeEach(() => {
     localStorage.clear();
+    useAuthStore.setState({ user: null, isLoading: false });
   });
 
   afterEach(() => {
@@ -156,5 +158,37 @@ describe('CopyCommands', () => {
       { type: 'success' },
     );
     expect(screen.getByText('One')).toBeInTheDocument();
+  });
+
+  it('loads command groups from the API for an authenticated user', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 1,
+        name: 'Jean Michell',
+        email_address: 'jean@example.com',
+      },
+      isLoading: false,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: JSON.stringify([
+            {
+              id: 'server-1',
+              title: 'Server Commands',
+              list: [{ command: 'git status', hint: '', link: false }],
+            },
+          ]),
+          lock_version: 1,
+        }),
+      }),
+    );
+
+    render(<CopyCommands />);
+
+    expect(await screen.findByText('Server Commands')).toBeInTheDocument();
   });
 });

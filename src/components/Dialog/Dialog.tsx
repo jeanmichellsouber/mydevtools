@@ -2,7 +2,12 @@ import { StyledDialog } from './Dialog.styles';
 import type { DialogProps } from './Dialog.types';
 import { useThemeStore } from '@/stores/theme.store';
 
-export const Dialog = ({ children, open = false, size }: DialogProps) => {
+export const Dialog = ({
+  children,
+  open = false,
+  size,
+  variant = 'default',
+}: DialogProps) => {
   const theme = useThemeStore(state => state.theme);
   const getSizeStyles = () => {
     switch (size) {
@@ -18,7 +23,14 @@ export const Dialog = ({ children, open = false, size }: DialogProps) => {
   };
 
   return (
-    <StyledDialog style={{ display: open ? 'flex' : 'none' }} theme={theme}>
+    <StyledDialog
+      role="dialog"
+      aria-modal="true"
+      aria-hidden={!open}
+      style={{ display: open ? 'flex' : 'none' }}
+      theme={theme}
+      variant={variant}
+    >
       <div className="content" style={getSizeStyles()}>
         <div className="inner-content">{children}</div>
       </div>

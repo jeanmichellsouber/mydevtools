@@ -18,6 +18,7 @@ it('navigates to each developer tool from the menu', () => {
     ['Hash Generator', 'Hash Generator'],
     ['Color Converter', 'Color Converter'],
     ['Text Formatter', 'Text Formatter'],
+    ['Post-it Notes', 'Post-it Notes'],
   ];
 
   for (const [link, heading] of pages) {
