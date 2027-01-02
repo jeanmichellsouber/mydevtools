@@ -95,40 +95,6 @@ export const StyledPostItNotes = styled.div`
         height: 12px;
       }
     }
-
-    .edit-post-it {
-      position: absolute;
-      left: 14px;
-      bottom: 12px;
-      z-index: 2;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      min-height: 28px;
-      padding: 4px 8px;
-      border: 1px solid rgba(74, 67, 33, 0.22);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.48);
-      color: #4a4321;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
-
-      svg {
-        width: 13px;
-        height: 13px;
-      }
-
-      &:hover,
-      &:focus-visible {
-        background: rgba(255, 255, 255, 0.78);
-      }
-
-      &:focus-visible {
-        outline: 2px solid var(--accent-8);
-        outline-offset: 2px;
-      }
-    }
   }
 
   .folded-corner {
@@ -210,9 +176,54 @@ export const StyledPostItForm = styled.form`
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 95vh;
+  overflow-y: auto;
+  padding: 30px;
+  border-radius: 6px;
+  color: #4a4321;
 
-  h3 {
-    margin: 0 0 6px;
+  .post-it-title-field,
+  .post-it-description-field {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .post-it-title-field input,
+  .post-it-description-field textarea {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    color: #4a4321;
+
+    &::placeholder {
+      color: #746b43;
+      opacity: 1;
+    }
+  }
+
+  .post-it-title-field input {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.75px;
+    line-height: 1.3;
+  }
+
+  .post-it-description-field textarea {
+    padding: 0 10px;
+  }
+
+  .post-it-description-field {
+    min-height: calc(100vh - 430px);
+    flex-shrink: 0;
+  }
+
+  .post-it-title-field:focus-within,
+  .post-it-description-field:focus-within {
+    outline: 2px solid #4a4321;
+    outline-offset: 3px;
   }
 
   label {
@@ -235,6 +246,7 @@ export const StyledPostItForm = styled.form`
     display: flex;
     align-items: center;
     gap: 8px;
+    padding-left: 0;
     width: fit-content;
     cursor: pointer;
 
@@ -259,6 +271,16 @@ export const StyledPostItForm = styled.form`
     button[data-delete-post-it='true'] {
       margin-right: auto;
     }
+
+    .post-it-form-cancel {
+      color: #4a4321 !important;
+      box-shadow: inset 0 0 0 1px #4a4321 !important;
+
+      &:hover,
+      &:focus-visible {
+        background: rgba(74, 67, 33, 0.08) !important;
+      }
+    }
   }
 
   .post-it-color-options {
@@ -273,7 +295,7 @@ export const StyledPostItForm = styled.form`
     padding: 0;
     border: 2px solid transparent;
     border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--gray-a6);
+    box-shadow: 0 0 0 1px #4a4321;
     cursor: pointer;
 
     &:hover,
@@ -287,106 +309,10 @@ export const StyledPostItForm = styled.form`
     }
 
     &[aria-checked='true'] {
-      border-color: var(--gray-12);
+      border-color: #4a4321;
       box-shadow:
-        0 0 0 2px var(--color-panel-solid),
-        0 0 0 4px var(--gray-12);
-    }
-  }
-`;
-
-export const StyledPostItDetail = styled.div`
-  max-height: 95vh;
-  min-height: 260px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 30px;
-  border-radius: 6px;
-  color: #4a4321;
-
-  .detail-pinned {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 14px;
-    font-size: 12px;
-    font-weight: 800;
-    text-transform: uppercase;
-
-    svg {
-      width: 14px;
-      height: 14px;
-    }
-  }
-
-  h3 {
-    margin: 0;
-    color: inherit;
-    font-size: 26px;
-    line-height: 1.2;
-    flex-shrink: 0;
-  }
-
-  p {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: calc(95vh - 180px);
-    overflow-y: auto;
-  }
-
-  .detail-actions {
-    flex-shrink: 0;
-    display: flex;
-    justify-content: flex-end;
-  }
-
-  .edit-post-it {
-    position: absolute;
-    left: 14px;
-    bottom: 12px;
-    z-index: 2;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 28px;
-    padding: 4px 8px;
-    border: 1px solid rgba(74, 67, 33, 0.22);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.48);
-    color: #4a4321;
-    font-size: 12px;
-    font-weight: 800;
-    cursor: pointer;
-
-    svg {
-      width: 13px;
-      height: 13px;
-    }
-
-    &:hover,
-    &:focus-visible {
-      background: rgba(255, 255, 255, 0.78);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent-8);
-      outline-offset: 2px;
-    }
-  }
-
-  .post-it-detail-close {
-    background: transparent !important;
-    border: 1px solid #4a4321 !important;
-    color: #4a4321 !important;
-    box-shadow: none !important;
-
-    &:hover,
-    &:focus-visible {
-      background: rgba(74, 67, 33, 0.08) !important;
-      border-color: #4a4321 !important;
-      color: #4a4321 !important;
+        0 0 0 2px white,
+        0 0 0 4px #4a4321;
     }
   }
 `;

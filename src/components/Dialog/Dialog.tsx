@@ -7,6 +7,7 @@ export const Dialog = ({
   open = false,
   size,
   variant = 'default',
+  ariaLabel,
 }: DialogProps) => {
   const theme = useThemeStore(state => state.theme);
   const getSizeStyles = () => {
@@ -25,6 +26,7 @@ export const Dialog = ({
   return (
     <StyledDialog
       role="dialog"
+      aria-label={ariaLabel}
       aria-modal="true"
       aria-hidden={!open}
       style={{ display: open ? 'flex' : 'none' }}

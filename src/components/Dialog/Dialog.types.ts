@@ -3,4 +3,5 @@ export interface DialogProps {
   open: boolean;
   size?: 'small' | 'medium' | 'large';
   variant?: 'default' | 'plain';
+  ariaLabel?: string;
 }

@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, TextArea, TextField } from '@radix-ui/themes';
-import { LuPlus, LuPin, LuPencil } from 'react-icons/lu';
+import { LuPlus, LuPin } from 'react-icons/lu';
 import { Center } from '@/components/Center';
 import { Dialog } from '@/components/Dialog';
 import { ReactSortable } from 'react-sortablejs';
-import {
-  StyledPostItNotes,
-  StyledPostItForm,
-  StyledPostItDetail,
-} from './PostItNotes.styles';
+import type { SortableEvent } from 'sortablejs';
+import { StyledPostItNotes, StyledPostItForm } from './PostItNotes.styles';
 import { useThemeStore } from '@/stores/theme.store';
 import { API_BASE_URL, useAuthStore } from '@/stores/auth.store';
 import { notifyError } from '@/utils/notifications';
@@ -33,6 +30,7 @@ interface PostItNote {
   color: string;
   pinned: boolean;
   lockVersion: number;
+  position?: number;
 }
 
 interface ApiPostIt {
@@ -42,6 +40,7 @@ interface ApiPostIt {
   color: string;
   is_pinned: boolean;
   lock_version: number;
+  position: number;
 }
 
 const LOCAL_POSTITS_KEY = 'postItNotes';
@@ -62,7 +61,11 @@ const mapApiPostIt = (postit: ApiPostIt): PostItNote => ({
   color: postit.color,
   pinned: postit.is_pinned,
   lockVersion: postit.lock_version,
+  position: postit.position,
 });
+
+const sortApiNotes = (notes: PostItNote[]) =>
+  [...notes].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
 const readLocalPostIts = (): PostItNote[] => {
   try {
@@ -114,10 +117,55 @@ const PostItNotes = () => {
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('#fff59d');
   const [pinned, setPinned] = useState(false);
-  const [selectedNote, setSelectedNote] = useState<PostItNote | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [mutationPending, setMutationPending] = useState(false);
   const draggingPostIt = useRef(false);
+  const dragSnapshot = useRef<{
+    notes: PostItNote[];
+    pinned: boolean;
+    userId: number | null;
+  } | null>(null);
+  const mutation = useRef<object | null>(null);
   const theme = useThemeStore(state => state.theme);
+
+  useEffect(() => {
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (state.user?.id !== previous.user?.id) {
+        mutation.current = null;
+        dragSnapshot.current = null;
+        setMutationPending(false);
+        setDialogOpen(false);
+        setEditingNoteId(null);
+        setTitle('');
+        setDescription('');
+        setColor('#fff59d');
+        setPinned(false);
+      }
+    });
+    return () => {
+      mutation.current = null;
+      dragSnapshot.current = null;
+      unsubscribe();
+    };
+  }, []);
+
+  const beginMutation = () => {
+    if (mutation.current) return null;
+    const token = {};
+    mutation.current = token;
+    setMutationPending(true);
+    return token;
+  };
+
+  const isCurrentMutation = (token: object, userId: number) =>
+    mutation.current === token && useAuthStore.getState().user?.id === userId;
+
+  const endMutation = (token: object) => {
+    if (mutation.current === token) {
+      mutation.current = null;
+      setMutationPending(false);
+    }
+  };
 
   const closeDialog = () => {
     setDialogOpen(false);
@@ -130,6 +178,15 @@ const PostItNotes = () => {
 
   const addNote = async (event: FormEvent) => {
     event.preventDefault();
+
+    if (
+      mutation.current ||
+      dragSnapshot.current ||
+      draggingPostIt.current ||
+      authenticatedUser?.id !== useAuthStore.getState().user?.id
+    ) {
+      return;
+    }
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) return;
@@ -174,8 +231,12 @@ const PostItNotes = () => {
       return;
     }
 
+    const token = beginMutation();
+    if (!token) return;
+    const userId = authenticatedUser.id;
     try {
       const csrfToken = await getCsrfToken();
+      if (!isCurrentMutation(token, userId)) return;
 
       if (editingNoteId) {
         const existingNote = notes.find(note => note.id === editingNoteId);
@@ -202,8 +263,11 @@ const PostItNotes = () => {
           },
         );
 
+        if (!isCurrentMutation(token, userId)) return;
         if (response.status === 409) {
-          await reloadApiPostIts();
+          const latestNotes = await reloadApiPostIts();
+          if (!isCurrentMutation(token, userId)) return;
+          setNotes(latestNotes);
           notifyError(
             'The post-it changed in another session. Reloaded the latest data.',
           );
@@ -212,16 +276,15 @@ const PostItNotes = () => {
         if (!response.ok) throw new Error('Could not update post-it');
 
         const payload = (await response.json()) as { data: ApiPostIt };
+        if (!isCurrentMutation(token, userId)) return;
         const updatedNote = mapApiPostIt(payload.data);
-        setNotes(currentNotes => {
-          const nextNotes = currentNotes.map(note =>
-            note.id === updatedNote.id ? updatedNote : note,
-          );
-          return [
-            ...nextNotes.filter(note => note.pinned),
-            ...nextNotes.filter(note => !note.pinned),
-          ];
-        });
+        setNotes(currentNotes =>
+          sortApiNotes(
+            currentNotes.map(note =>
+              note.id === updatedNote.id ? updatedNote : note,
+            ),
+          ),
+        );
       } else {
         const response = await fetch(`${API_BASE_URL}/api/v1/postits`, {
           method: 'POST',
@@ -242,28 +305,36 @@ const PostItNotes = () => {
         if (!response.ok) throw new Error('Could not create post-it');
 
         const payload = (await response.json()) as { data: ApiPostIt };
+        if (!isCurrentMutation(token, userId)) return;
         const createdNote = mapApiPostIt(payload.data);
-        setNotes(currentNotes =>
-          createdNote.pinned
-            ? [
-                createdNote,
-                ...currentNotes.filter(note => note.pinned),
-                ...currentNotes.filter(note => !note.pinned),
-              ]
-            : [...currentNotes, createdNote],
-        );
+        setNotes(currentNotes => sortApiNotes([...currentNotes, createdNote]));
       }
       closeDialog();
     } catch {
-      notifyError(
-        editingNoteId
-          ? 'Could not update post-it.'
-          : 'Could not create post-it.',
-      );
+      if (isCurrentMutation(token, userId)) {
+        notifyError(
+          editingNoteId
+            ? 'Could not update post-it.'
+            : 'Could not create post-it.',
+        );
+      }
+    } finally {
+      endMutation(token);
     }
   };
 
   const openEditDialog = (note: PostItNote) => {
+    if (
+      mutation.current ||
+      postitsLoading ||
+      authLoading ||
+      dialogOpen ||
+      dragSnapshot.current ||
+      draggingPostIt.current ||
+      authenticatedUser?.id !== useAuthStore.getState().user?.id
+    ) {
+      return;
+    }
     setEditingNoteId(note.id);
     setTitle(note.title);
     setDescription(note.description);
@@ -273,7 +344,15 @@ const PostItNotes = () => {
   };
 
   const deleteEditingNote = async () => {
-    if (!editingNoteId) return;
+    if (
+      !editingNoteId ||
+      mutation.current ||
+      dragSnapshot.current ||
+      draggingPostIt.current ||
+      authenticatedUser?.id !== useAuthStore.getState().user?.id
+    ) {
+      return;
+    }
 
     if (!authenticatedUser) {
       const nextNotes = notes.filter(note => note.id !== editingNoteId);
@@ -283,8 +362,12 @@ const PostItNotes = () => {
       return;
     }
 
+    const token = beginMutation();
+    if (!token) return;
+    const userId = authenticatedUser.id;
     try {
       const csrfToken = await getCsrfToken();
+      if (!isCurrentMutation(token, userId)) return;
       const response = await fetch(
         `${API_BASE_URL}/api/v1/postits/${editingNoteId}`,
         {
@@ -295,6 +378,7 @@ const PostItNotes = () => {
           },
         },
       );
+      if (!isCurrentMutation(token, userId)) return;
       if (!response.ok) throw new Error('Could not delete post-it');
 
       setNotes(currentNotes =>
@@ -302,7 +386,11 @@ const PostItNotes = () => {
       );
       closeDialog();
     } catch {
-      notifyError('Could not delete post-it.');
+      if (isCurrentMutation(token, userId)) {
+        notifyError('Could not delete post-it.');
+      }
+    } finally {
+      endMutation(token);
     }
   };
 
@@ -313,14 +401,13 @@ const PostItNotes = () => {
       role="button"
       tabIndex={0}
       aria-label={`Open ${note.title}`}
+      aria-disabled={mutationPending || postitsLoading || authLoading}
       style={{ backgroundColor: note.color }}
-      onClick={() => {
-        if (!draggingPostIt.current) setSelectedNote(note);
-      }}
+      onClick={() => openEditDialog(note)}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          setSelectedNote(note);
+          openEditDialog(note);
         }
       }}
     >
@@ -330,19 +417,6 @@ const PostItNotes = () => {
         </span>
       )}
       <h2>{note.title}</h2>
-      <button
-        type="button"
-        className="edit-post-it"
-        aria-label={`Edit ${note.title}`}
-        onClick={event => {
-          event.stopPropagation();
-          openEditDialog(note);
-        }}
-        onKeyDown={event => event.stopPropagation()}
-      >
-        <LuPencil aria-hidden="true" />
-        Edit
-      </button>
       <span
         className="folded-corner"
         aria-hidden="true"
@@ -371,7 +445,115 @@ const PostItNotes = () => {
     });
     if (!response.ok) throw new Error('Could not load post-its');
     const payload = (await response.json()) as { data: ApiPostIt[] };
-    setNotes(payload.data.map(mapApiPostIt));
+    return payload.data.map(mapApiPostIt);
+  };
+
+  const startDrag = (isPinned: boolean) => {
+    if (
+      mutation.current ||
+      dialogOpen ||
+      postitsLoading ||
+      authLoading ||
+      authenticatedUser?.id !== useAuthStore.getState().user?.id
+    ) {
+      return;
+    }
+    draggingPostIt.current = true;
+    dragSnapshot.current = {
+      notes,
+      pinned: isPinned,
+      userId: authenticatedUser?.id ?? null,
+    };
+  };
+
+  const previewDrag = (newGroup: PostItNote[], isPinned: boolean) => {
+    const snapshot = dragSnapshot.current;
+    if (!snapshot || snapshot.pinned !== isPinned || mutation.current) return;
+    setNotes(
+      isPinned
+        ? [...newGroup, ...snapshot.notes.filter(note => !note.pinned)]
+        : [...snapshot.notes.filter(note => note.pinned), ...newGroup],
+    );
+  };
+
+  const endDrag = async (event: SortableEvent, isPinned: boolean) => {
+    const snapshot = dragSnapshot.current;
+    dragSnapshot.current = null;
+    window.setTimeout(() => {
+      draggingPostIt.current = false;
+    }, 0);
+    if (!snapshot || snapshot.pinned !== isPinned || mutation.current) return;
+    if ((useAuthStore.getState().user?.id ?? null) !== snapshot.userId) return;
+
+    const { oldIndex, newIndex } = event;
+    const group = snapshot.notes.filter(note => note.pinned === isPinned);
+    if (
+      oldIndex === undefined ||
+      newIndex === undefined ||
+      oldIndex === newIndex ||
+      oldIndex < 0 ||
+      newIndex < 0 ||
+      oldIndex >= group.length ||
+      newIndex >= group.length
+    ) {
+      setNotes(snapshot.notes);
+      return;
+    }
+    const [moved] = group.splice(oldIndex, 1);
+    group.splice(newIndex, 0, moved);
+    const nextNotes = isPinned
+      ? [...group, ...snapshot.notes.filter(note => !note.pinned)]
+      : [...snapshot.notes.filter(note => note.pinned), ...group];
+
+    if (snapshot.userId === null) {
+      setNotes(saveLocalPostIts(nextNotes) ? nextNotes : snapshot.notes);
+      return;
+    }
+
+    const token = beginMutation();
+    if (!token) return;
+    const userId = snapshot.userId;
+    setNotes(nextNotes);
+    try {
+      const csrfToken = await getCsrfToken();
+      if (!isCurrentMutation(token, userId)) return;
+      const response = await fetch(`${API_BASE_URL}/api/v1/postits/reorder`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({
+          postits: nextNotes.map(note => ({
+            id: Number(note.id),
+            lock_version: note.lockVersion,
+          })),
+        }),
+      });
+      if (!isCurrentMutation(token, userId)) return;
+      if (!response.ok) throw new Error('Could not reorder post-its');
+      const payload = (await response.json()) as { data: ApiPostIt[] };
+      if (isCurrentMutation(token, userId)) {
+        setNotes(payload.data.map(mapApiPostIt));
+      }
+    } catch {
+      if (!isCurrentMutation(token, userId)) return;
+      try {
+        const latestNotes = await reloadApiPostIts();
+        if (!isCurrentMutation(token, userId)) return;
+        setNotes(latestNotes);
+        notifyError('Could not reorder post-its. Reloaded the latest data.');
+      } catch {
+        if (!isCurrentMutation(token, userId)) return;
+        setNotes(snapshot.notes);
+        notifyError(
+          'Could not reorder or reload post-its. Restored the previous order.',
+        );
+      }
+    } finally {
+      endMutation(token);
+    }
   };
 
   useEffect(() => {
@@ -421,8 +603,17 @@ const PostItNotes = () => {
               className="add-post-it"
               type="button"
               aria-label="Add post-it"
-              onClick={() => setDialogOpen(true)}
-              disabled={postitsLoading || authLoading}
+              onClick={() => {
+                if (
+                  !mutation.current &&
+                  !dragSnapshot.current &&
+                  !draggingPostIt.current &&
+                  authenticatedUser?.id === useAuthStore.getState().user?.id
+                ) {
+                  setDialogOpen(true);
+                }
+              }}
+              disabled={postitsLoading || authLoading || mutationPending}
             >
               <LuPlus aria-hidden="true" />
               <span>Add note</span>
@@ -431,24 +622,14 @@ const PostItNotes = () => {
             <ReactSortable<PostItNote>
               tag="div"
               className="post-it-grid"
-              list={pinnedNotes}
-              setList={newPinnedNotes => {
-                const nextNotes = [
-                  ...newPinnedNotes,
-                  ...notes.filter(note => !note.pinned),
-                ];
-                setNotes(nextNotes);
-                if (!authenticatedUser) saveLocalPostIts(nextNotes);
-              }}
+              list={pinnedNotes.map(note => ({ ...note }))}
+              setList={newPinnedNotes => previewDrag(newPinnedNotes, true)}
               animation={200}
-              onStart={() => {
-                draggingPostIt.current = true;
-              }}
-              onEnd={() => {
-                window.setTimeout(() => {
-                  draggingPostIt.current = false;
-                }, 0);
-              }}
+              disabled={
+                mutationPending || postitsLoading || authLoading || dialogOpen
+              }
+              onStart={() => startDrag(true)}
+              onEnd={event => void endDrag(event, true)}
             >
               {pinnedNotes.map(note => renderPostIt(note))}
             </ReactSortable>
@@ -461,24 +642,14 @@ const PostItNotes = () => {
             <ReactSortable<PostItNote>
               tag="div"
               className="post-it-grid"
-              list={otherNotes}
-              setList={newOtherNotes => {
-                const nextNotes = [
-                  ...notes.filter(note => note.pinned),
-                  ...newOtherNotes,
-                ];
-                setNotes(nextNotes);
-                if (!authenticatedUser) saveLocalPostIts(nextNotes);
-              }}
+              list={otherNotes.map(note => ({ ...note }))}
+              setList={newOtherNotes => previewDrag(newOtherNotes, false)}
               animation={200}
-              onStart={() => {
-                draggingPostIt.current = true;
-              }}
-              onEnd={() => {
-                window.setTimeout(() => {
-                  draggingPostIt.current = false;
-                }, 0);
-              }}
+              disabled={
+                mutationPending || postitsLoading || authLoading || dialogOpen
+              }
+              onStart={() => startDrag(false)}
+              onEnd={event => void endDrag(event, false)}
             >
               {otherNotes.map(note => renderPostIt(note))}
             </ReactSortable>
@@ -486,29 +657,34 @@ const PostItNotes = () => {
         </section>
       </StyledPostItNotes>
 
-      <Dialog open={dialogOpen} size="medium">
-        <StyledPostItForm onSubmit={addNote}>
-          <h3 className="gradientFont1">
-            {editingNoteId ? 'Edit post-it' : 'Add post-it'}
-          </h3>
-
-          <label htmlFor="post-it-title">Title</label>
+      <Dialog
+        open={dialogOpen}
+        size="medium"
+        variant="plain"
+        ariaLabel={editingNoteId ? 'Edit post-it' : 'Add post-it'}
+      >
+        <StyledPostItForm onSubmit={addNote} style={{ backgroundColor: color }}>
           <TextField.Root
             id="post-it-title"
+            className="post-it-title-field"
+            aria-label="Title"
             size="3"
             placeholder="Title"
             value={title}
             onChange={event => setTitle(event.target.value)}
+            disabled={mutationPending}
             required
           />
 
-          <label htmlFor="post-it-description">Description</label>
           <TextArea
             id="post-it-description"
+            className="post-it-description-field"
+            aria-label="Description"
             size="3"
             placeholder="Description"
             value={description}
             onChange={event => setDescription(event.target.value)}
+            disabled={mutationPending}
             rows={5}
           />
 
@@ -528,6 +704,7 @@ const PostItNotes = () => {
                 className="post-it-color-option"
                 style={{ backgroundColor: pastelColor.value }}
                 onClick={() => setColor(pastelColor.value)}
+                disabled={mutationPending}
               />
             ))}
           </div>
@@ -538,6 +715,7 @@ const PostItNotes = () => {
               type="checkbox"
               checked={pinned}
               onChange={event => setPinned(event.target.checked)}
+              disabled={mutationPending}
             />
             <LuPin aria-hidden="true" />
             Pinned
@@ -551,6 +729,7 @@ const PostItNotes = () => {
                 color="red"
                 data-delete-post-it="true"
                 onClick={deleteEditingNote}
+                disabled={mutationPending}
               >
                 Delete post-it
               </Button>
@@ -559,6 +738,7 @@ const PostItNotes = () => {
               type="button"
               variant="outline"
               color="gray"
+              className="post-it-form-cancel"
               onClick={closeDialog}
             >
               Cancel
@@ -566,6 +746,7 @@ const PostItNotes = () => {
             <Button
               type="submit"
               color="blue"
+              disabled={mutationPending}
               style={
                 theme === 'dark'
                   ? { backgroundColor: '#195f72', color: '#ffffff' }
@@ -576,36 +757,6 @@ const PostItNotes = () => {
             </Button>
           </div>
         </StyledPostItForm>
-      </Dialog>
-
-      <Dialog open={selectedNote !== null} size="medium" variant="plain">
-        {selectedNote && (
-          <StyledPostItDetail style={{ backgroundColor: selectedNote.color }}>
-            {selectedNote.pinned && (
-              <span className="detail-pinned">
-                <LuPin aria-hidden="true" /> Pinned
-              </span>
-            )}
-            <h3>{selectedNote.title}</h3>
-            <p>{selectedNote.description || 'No description.'}</p>
-            <div className="detail-actions">
-              <Button
-                className="post-it-detail-close"
-                type="button"
-                variant="outline"
-                color="gray"
-                style={{
-                  backgroundColor: 'transparent',
-                  borderColor: '#4a4321',
-                  color: '#4a4321',
-                }}
-                onClick={() => setSelectedNote(null)}
-              >
-                Close
-              </Button>
-            </div>
-          </StyledPostItDetail>
-        )}
       </Dialog>
     </Center>
   );
